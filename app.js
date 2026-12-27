@@ -73,19 +73,22 @@ function isle(area) {
     return `<a href="#${p.id}" aria-label="フェーズ${i + 1} ${esc(p.name)}"><circle cx="${x}" cy="${y}" r="17" fill="var(--${c ? 'route' : 'land'})" stroke="var(--${c || s ? 'route' : 'brown'})" stroke-width="3.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" ${c ? 'style="fill:var(--on)"' : ''}>${i + 1}</text></a>`; }).join('')}
   <text x="180" y="240" text-anchor="middle">${area.name}</text></svg>`;
 }
-function nextUnit() {
-  const has = UNITS.filter(u => qsOf(u).length);
-  return has.find(u => qsOf(u).some(q => !res(q)));
+// 次にやること: まだ学んでいない項目ならレッスン、学んだ項目ならテスト
+function nextStep() {
+  const t = Object.values(TOPIC).find(t => ['none', 'part'].includes(state(t)));
+  if (!t) return null;
+  const read = LESSON[t.id] && state(t) === 'none' && learn(t) < 2;
+  return {t, phase: UN[t.unit].phase, read, href: '#' + (read ? t.id : t.unit), title: read ? t.name : UN[t.unit].name + 'の確認テスト', go: read ? 'レッスンを読む' : 'この単元を開く'};
 }
 let openPhase = null;
 function viewMap() {
-  const all = stat(Object.values(TOPIC)), nx = nextUnit(), rv = reviewQs().length;
+  const all = stat(Object.values(TOPIC)), nx = nextStep(), rv = reviewQs().length;
   const cur = openPhase || nx?.phase || 'f7';
   app.innerHTML = `<div class="hero" style="background:var(--sea)"><div class="w"><div class="top"><div>
    <h1 tabindex="-1">フルスタック学習地図</h1>
    <div class="fig"><div><b>${all.ok}<small> / ${all.quiz}</small></b><span>テストで理解を確認できた項目</span></div><div><b>${all.learned}<small> / ${all.n}</small></b><span>学んだ項目</span></div></div></div>
    <div class="next"><p class="sub">次にやること</p>${nx
-     ? `<h2>${esc(nx.name)}の確認テスト</h2><a class="btn go" href="#${nx.id}">この単元を開く</a>`
+     ? `<h2>${esc(nx.title)}</h2><a class="btn go" href="${nx.href}">${nx.go}</a>`
      : rv ? `<h2>まちがえた${rv}問の復習</h2><a class="btn go" href="#review">復習を開く</a>` : `<h2>今あるテストは全部クリアです</h2><a class="btn go" href="#f7">作品づくりへ進む</a>`}</div></div>
    <div class="isles">${ROADMAP.map(isle).join('')}</div>
    <div class="key"><span><i class="d"></i>クリア</span><span><i></i>学習中</span><span><i class="n"></i>これから</span></div></div></div>
@@ -95,23 +98,64 @@ function viewMap() {
      <span class="m"><span class="bar" style="display:block"><i style="width:${s.learned / s.n * 100}%"></i><i style="width:${s.ok / s.n * 100}%"></i></span><span class="sub">学んだ ${s.learned}/${s.n}${s.quiz ? `・理解 ${s.ok}` : ''}</span></span></summary>
      <div class="units"><p class="sub">目標:${esc(p.goal)}</p>${p.units.map(u => { const v = stat(u.topics);
        return `<a class="unit" href="#${u.id}"><span>${esc(u.name)}</span><span>${v.quiz ? `理解 ${v.ok}/${v.quiz}` : `学んだ ${v.learned}/${v.n}`}</span></a>`; }).join('')}</div></details>`; }).join('')}</section>`).join('')}
-   <p class="sub">確認テストは全${Object.keys(Q).length}問です。言語選びと就職準備は、できたら印をつける形です。</p></main>`;
+   <p class="sub">レッスンは全${Object.keys(LESSON).length}項目、確認テストは全${Object.keys(Q).length}問です。言語選びと就職準備は、できたら印をつける形です。</p></main>`;
 }
 
 // ---- 単元 ----
 function viewUnit(u) {
-  const qs = qsOf(u), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
+  const qs = qsOf(u), first = u.topics.find(t => LESSON[t.id] && learn(t) < 2 && state(t) === 'none'), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><a class="back" href="#${u.phase}">← ${esc(PH[u.phase].name)}</a><h1 tabindex="-1">${esc(u.name)}</h1>
-  <p class="sub" style="margin:10px 0 20px">${noTest(u) ? '実際にやってみて、できたら印をつける単元です。' : '学んだ項目に印をつけてから、テストで本当にわかっているか確かめます。'}</p>
+  <p class="sub" style="margin:10px 0 20px">${noTest(u) ? '実際にやってみて、できたら印をつける単元です。' : 'レッスンを読んでから、テストで本当にわかっているか確かめます。'}</p>
   ${u.topics.map(t => { const s = state(t);
-    return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span></div>
+    return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span>${LESSON[t.id] ? `<br><a class="read" href="#${t.id}" aria-label="${esc(t.name)}のレッスンを読む">レッスンを読む</a>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(t.name)}の学習状況">${['まだ', '学習中', '学んだ'].map((l, i) => `<button data-learn="${t.id}" data-v="${i}" aria-pressed="${learn(t) === i}" ${ready ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`; }).join('')}
   <div class="acts">${!qs.length ? (noTest(u) ? '' : '<p class="sub">この単元のテストはまだありません。</p>') :
-    `${left.length ? `<button class="go" data-start="left" ${ready ? '' : 'disabled'}>${left.length === qs.length ? 'テストを始める' : '続きから'}(${left.length}問)</button>` : ''}
-     ${weak.length ? `<button ${left.length ? '' : 'class="go"'} data-start="weak">まちがえた問題だけ(${weak.length}問)</button>` : ''}
+    `${first ? `<a class="btn go" href="#${first.id}">レッスンを${first === u.topics[0] ? '始める' : '続ける'}</a>` : ''}
+     ${left.length ? `<button ${first ? '' : 'class="go"'} data-start="left" ${ready ? '' : 'disabled'}>${left.length === qs.length ? 'テストを始める' : '続きから'}(${left.length}問)</button>` : ''}
+     ${weak.length ? `<button ${left.length || first ? '' : 'class="go"'} data-start="weak">まちがえた問題だけ(${weak.length}問)</button>` : ''}
      ${left.length < qs.length ? `<button data-start="all">最初からやり直す(${qs.length}問)</button>` : ''}`}</div></main>`;
   app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start({left, weak, all: qs}[b.dataset.start], '#' + u.id));
+}
+
+// ---- レッスン ----
+const READ = Object.values(TOPIC).filter(t => LESSON[t.id]);
+const rich = s => fmt(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+// レッスンの本文を画面の形にする。行の先頭の記号で種類が決まる(data/lesson-*.js の先頭を参照)
+function lessonHtml(text) {
+  const out = [], L = text.split('\n'), take = re => { const a = []; while (L.length && re.test(L[0])) a.push(L.shift()); return a; };
+  const list = (a, tag, cls) => `<${tag} class="${cls}">${a.map(x => `<li>${rich(x.replace(/^(- |\* |\d+\. )/, ''))}</li>`).join('')}</${tag}>`;
+  while (L.length) {
+    const l = L[0];
+    if (!l.trim()) L.shift();
+    else if (l.startsWith('```')) {
+      L.shift(); const c = take(/^(?!```)/); L.shift();
+      const code = c.filter(x => !x.startsWith('=> ')), got = c.filter(x => x.startsWith('=> ')).map(x => x.slice(3));
+      out.push(`<pre tabindex="0">${esc(code.join('\n'))}</pre>${got.length ? `<div class="res"><b>結果</b><pre tabindex="0">${esc(got.join('\n'))}</pre></div>` : ''}`);
+    }
+    else if (l.startsWith('## ')) out.push(`<h2>${rich(L.shift().slice(3))}</h2>`);
+    else if (l.startsWith('- ')) out.push(list(take(/^- /), 'ul', ''));
+    else if (/^\d+\. /.test(l)) out.push(list(take(/^\d+\. /), 'ol', ''));
+    else if (l.startsWith('! ')) out.push(`<div class="fb"><b>つまずきやすい所</b>${rich(L.shift().slice(2))}</div>`);
+    else if (l.startsWith('? ')) { const q = L.shift().slice(2), a = take(/^= /).map(x => x.slice(2)).join('\n');
+      out.push(`<div class="try"><h2>考えてみよう</h2><p>${rich(q)}</p><details><summary>答えを見る</summary><p>${rich(a)}</p></details></div>`); }
+    else if (l.startsWith('* ')) out.push(`<h2>覚えておくこと</h2>${list(take(/^\* /), 'ul', 'keep')}`);
+    else out.push(`<p>${rich(take(/^(?!```|## |- |\d+\. |! |\? |\* )./).join('\n'))}</p>`);
+  }
+  return out.join('');
+}
+const nextRead = t => READ[READ.indexOf(t) + 1];
+function viewLesson(t) {
+  const u = UN[t.unit], n = QUIZ[t.id]?.length, nx = nextRead(t), mine = u.topics.filter(x => LESSON[x.id]);
+  openPhase = u.phase;
+  app.innerHTML = `<main class="w"><article class="lesson" data-lesson="${t.id}"><a class="back" href="#${u.id}">← ${esc(u.name)}</a>
+  <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${lessonHtml(LESSON[t.id])}
+  <div class="acts">${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
+  <p class="sub" style="margin-top:10px">どちらを押しても、この項目に「学んだ」の印がつきます。${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
+  const done = () => { if (learn(t) !== 2) patch(t.unit, {learn: {[t.id]: 2}}); };
+  const a = $('[data-test]'), b = $('[data-nextread]');
+  if (a) a.onclick = () => { done(); start(QUIZ[t.id], '#' + t.id); };
+  if (b) b.onclick = () => { done(); location.hash = nx.id; };
 }
 
 // ---- テスト ----
@@ -166,12 +210,15 @@ function quit(to) { S = null; if (location.hash === to) render(); else location.
 function viewResult() {
   const ts = [...new Set(S.ids.map(i => Q[i].t))].map(t => TOPIC[t]);
   const c = r => Object.values(S.out).filter(x => x === r).length, weak = S.ids.filter(i => S.out[i] !== 'ok').map(i => Q[i]);
+  const from = TOPIC[S.back.slice(1)], nx = from && !weak.length && nextRead(from);
   app.innerHTML = `<main class="w"><h1 tabindex="-1">${S.ids.length}問中${c('ok')}問、自力で正解</h1>
   <p style="margin:10px 0 20px">ヒントを使って正解 ${c('hint')}問・答えを見た ${c('miss')}問</p>
-  <h2 style="margin-bottom:12px">項目ごとの理解度</h2>${ts.map(t => { const s = state(t); return `<div class="topic"><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${LABEL[s]}</span></div>`; }).join('')}
-  <p class="sub">${weak.length ? '「要復習」と「あと少し」は、教材を見直してから、日をあけてもう一度解くと定着しやすくなります。' : '自力で全問正解です。次の単元へ進みましょう。'}</p>
-  <div class="acts"><button class="go" data-back>${S.back === '#review' ? '復習へ戻る' : '単元へ戻る'}</button>${weak.length ? `<button data-again>まちがえた問題をもう一度(${weak.length}問)</button>` : ''}<button data-map>地図を見る</button></div></main>`;
+  <h2 style="margin-bottom:12px">項目ごとの理解度</h2>${ts.map(t => { const s = state(t); return `<div class="topic"><div><h3>${esc(t.name)}</h3>${s !== 'ok' && LESSON[t.id] ? `<a class="read" href="#${t.id}" data-read>レッスンを読み直す</a>` : ''}</div><span class="st ${CLS[s] || s}">${LABEL[s]}</span></div>`; }).join('')}
+  <p class="sub">${weak.length ? '「要復習」と「あと少し」は、レッスンを読み直してから、日をあけてもう一度解くと定着しやすくなります。' : '自力で全問正解です。次へ進みましょう。'}</p>
+  <div class="acts">${nx ? `<button class="go" data-on>次のレッスンへ</button>` : ''}<button ${nx ? '' : 'class="go"'} data-back>${S.back === '#review' ? '復習へ戻る' : from ? 'レッスンへ戻る' : '単元へ戻る'}</button>${weak.length ? `<button data-again>まちがえた問題をもう一度(${weak.length}問)</button>` : ''}<button data-map>地図を見る</button></div></main>`;
   const b = S.back;
+  if (nx) $('[data-on]').onclick = () => quit('#' + nx.id);
+  app.querySelectorAll('[data-read]').forEach(a => a.onclick = e => { e.preventDefault(); quit(a.hash); });
   $('[data-back]').onclick = () => quit(b); $('[data-map]').onclick = () => quit('#map');
   if (weak.length) $('[data-again]').onclick = () => start(weak, b);
   scrollTo(0, 0); $('h1').focus({preventScroll: true});
@@ -184,8 +231,8 @@ function viewReview() {
   const ts = Object.keys(by).map(t => TOPIC[t]).sort((a, b) => (state(b) === 'miss') - (state(a) === 'miss'));
   app.innerHTML = `<main class="w"><h1 tabindex="-1">復習</h1>${qs.length ? `<p style="margin:10px 0">ヒントなしで解けなかった問題が${qs.length}問あります。自力で正解すると、ここから消えます。</p>
   <div class="acts" style="margin:0 0 24px"><button class="go" id="rv">${qs.length > 10 ? 'まず10問を復習する' : `${qs.length}問を復習する`}</button></div>
-  ${ts.map(t => { const s = by[t.id].some(q => res(q) === 'miss') ? 'miss' : 'hint'; return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="sub"><a href="#${t.unit}">${esc(UN[t.unit].name)}</a></span></div><span class="st ${s}">${LABEL[s]}(${by[t.id].length}問)</span></div>`; }).join('')}`
-  : `<p style="margin:10px 0 20px">復習する問題はありません。テストでまちがえたり、ヒントを使ったりした問題がここに集まります。</p><a class="btn go" href="#${nextUnit()?.id || 'map'}">${nextUnit() ? 'テストを開く' : '地図を見る'}</a>`}</main>`;
+  ${ts.map(t => { const s = by[t.id].some(q => res(q) === 'miss') ? 'miss' : 'hint'; return `<div class="topic"><div><h3>${esc(t.name)}</h3>${LESSON[t.id] ? `<a class="read" href="#${t.id}">レッスンを読み直す</a>` : `<span class="sub">${esc(UN[t.unit].name)}</span>`}</div><span class="st ${s}">${LABEL[s]}(${by[t.id].length}問)</span></div>`; }).join('')}`
+  : `<p style="margin:10px 0 20px">復習する問題はありません。テストでまちがえたり、ヒントを使ったりした問題がここに集まります。</p><a class="btn go" href="${nextStep()?.href || '#map'}">${nextStep()?.go || '地図を見る'}</a>`}</main>`;
   if (qs.length) $('#rv').onclick = () => start([...qs].sort((a, b) => (res(b) === 'miss') - (res(a) === 'miss')).slice(0, 10), '#review');
 }
 
@@ -276,6 +323,7 @@ function render() {
   const h = location.hash.slice(1), nav = ['review', 'log', 'data'].includes(h) ? h : 'map';
   document.querySelectorAll('nav a').forEach(a => a.hash === '#' + nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (S) return viewQuiz();
+  if (LESSON[h] && TOPIC[h]) return viewLesson(TOPIC[h]);
   if (UN[h]) return viewUnit(UN[h]);
   if (h === 'review') return viewReview();
   if (h === 'log') return viewLog();
@@ -287,6 +335,8 @@ addEventListener('hashchange', () => { S = null; render(); const p = $('#p-' + l
   if (p) p.scrollIntoView(); else { scrollTo(0, 0); $('h1')?.focus({preventScroll: true}); } });
 function changed() { // 保存データが届いたとき。解いている途中や入力中の画面は作り直さない
   if (S) return;
+  const les = $('[data-lesson]'); // 読んでいる途中は、開いた答えや位置を保つ
+  if (les && les.dataset.lesson === location.hash.slice(1)) return les.querySelectorAll('.acts button').forEach(b => b.disabled = !ready);
   if (location.hash === '#log' && $('#side')) { $('#lf .go').disabled = false; logSide(); }
   else if (location.hash === '#data' && $('#imp')) { $('#cp').disabled = $('#im').disabled = !ready; if (document.activeElement !== $('#imp')) viewData(); }
   else render();

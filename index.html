@@ -59,13 +59,21 @@ label{font-weight:700;display:block;margin-bottom:4px}
 .logs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 48px}.f{margin-bottom:14px}.pre{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.pre button{padding:6px 12px;border-width:1px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:170px;margin:12px 0 24px}.week div{display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px}.week i{background:var(--route);border-radius:4px 4px 0 0;min-height:2px}
 .row{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.row button{border-width:1px;flex:none;padding:6px 12px;font-size:14px}
-@media(max-width:640px){.top,.isles,.logs{grid-template-columns:minmax(0,1fr)}summary{grid-template-columns:36px minmax(0,1fr)}summary .m{grid-column:2}.units{padding-left:0}.topic{grid-template-columns:minmax(0,1fr)}nav a{padding-inline:11px}}
+pre,code,.opt.m,#ans{font-variant-ligatures:none}
+.read{display:inline-block;padding:6px 0;font-weight:700}
+.lesson{max-width:720px}.lesson h1{font-size:clamp(25px,4vw,34px);margin:4px 0 20px;overflow-wrap:anywhere}.lesson h2{font-size:20px;margin:32px 0 10px}.lesson p+p{margin-top:12px}.lesson pre{margin:14px 0}.lesson ul,.lesson ol{padding-left:1.4em;margin:10px 0}.lesson li{margin:5px 0}.lesson .fb{margin:20px 0}
+.lesson .res{margin:-6px 0 18px;padding-left:16px;border-left:3px solid var(--ok)}.res b{font-size:14px;color:var(--ok)}.lesson .res pre{margin:0;padding:2px 0;background:none}
+.lesson .try{margin:28px 0;padding:16px 18px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}.lesson .try h2{margin:0 0 6px}
+.try details,.try details:last-of-type{border:0;margin-top:10px}.try summary{display:inline-block;padding:7px 14px;border:2px solid var(--ink);border-radius:8px;font-weight:700}.try details[open] summary{margin-bottom:10px}
+.keep li::marker{color:var(--route)}.keep li{font-weight:700}
+@media(max-width:640px){.seg button{flex:1}.top,.isles,.logs{grid-template-columns:minmax(0,1fr)}summary{grid-template-columns:36px minmax(0,1fr)}summary .m{grid-column:2}.units{padding-left:0}.topic{grid-template-columns:minmax(0,1fr)}nav a{padding-inline:11px}}
 header{padding-top:env(safe-area-inset-top)}main{padding-bottom:calc(64px + env(safe-area-inset-bottom))}.w{padding-left:max(16px,4vw,env(safe-area-inset-left));padding-right:max(16px,4vw,env(safe-area-inset-right))}
 </style></head><body>
 <header><nav class="w" aria-label="ページ内の移動"><a href="#map">地図</a><a href="#review">復習</a><a href="#log">学習記録</a><a href="#data">データ</a></nav></header>
 <div id="note" role="status"></div><div id="app"><div class="w" style="padding-block:32px"><h1>フルスタック学習地図</h1><p>読み込んでいます…</p></div></div>
 <script>window.PWA = true;</script>
 <script src="data/roadmap.js"></script><script src="data/quiz-html.js"></script><script src="data/quiz-js.js"></script><script src="data/quiz-tools.js"></script><script src="data/quiz-ts.js"></script><script src="data/quiz-react.js"></script><script src="data/quiz-next.js"></script><script src="data/quiz-web.js"></script><script src="data/quiz-api.js"></script><script src="data/quiz-db.js"></script><script src="data/quiz-sec.js"></script><script src="data/quiz-ops.js"></script>
+<script src="data/lesson-html.js"></script><script src="data/lesson-js.js"></script><script src="data/lesson-tools.js"></script><script src="data/lesson-ts.js"></script><script src="data/lesson-react.js"></script><script src="data/lesson-next.js"></script><script src="data/lesson-web.js"></script><script src="data/lesson-api.js"></script><script src="data/lesson-db.js"></script><script src="data/lesson-sec.js"></script><script src="data/lesson-ops.js"></script>
 <script src="app.js"></script>
 <script>
 // 電波がなくても開けるようにする

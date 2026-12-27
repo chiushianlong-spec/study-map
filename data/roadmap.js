@@ -91,3 +91,6 @@ window.QUIZ = {};
  window.q = (t, text, code, right, ng, hint, exp) => add(t, {text, code, hint, exp, opts:[[right], ...ng]});
  window.w = (t, text, code, ok, hint, exp) => add(t, {text, code, hint, exp, ok});
 }
+// レッスンの登録(data/lesson-*.js)。LESSON[項目id] = 本文
+window.LESSON = {};
+window.lesson = (t, text) => { LESSON[t] = text; };
