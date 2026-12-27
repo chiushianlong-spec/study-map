@@ -9,7 +9,7 @@
 <link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;800&family=Overpass:wght@400;700;800&family=JetBrains+Mono&display=swap">
 <style>
-:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123542);--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#fff,#142933);--land:light-dark(#fbfbf2,#1d3a40);--ink:light-dark(#13242e,#eaf2ee);--sub:light-dark(#4b5c65,#a9bcc2);--line:light-dark(#d5d8cb,#2b444f);--brown:light-dark(#a8551b,#d99a68);--route:light-dark(#c70f70,#ff6bb2);--on:light-dark(#fff,#2a0418);--code:light-dark(#eef3ee,#08151b);--ok:light-dark(#12664a,#7fd9b4)}
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123542);--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#fff,#142933);--land:light-dark(#fbfbf2,#1d3a40);--ink:light-dark(#13242e,#eaf2ee);--sub:light-dark(#4b5c65,#a9bcc2);--line:light-dark(#d5d8cb,#2b444f);--brown:light-dark(#a8551b,#d99a68);--route:light-dark(#c70f70,#ff6bb2);--on:light-dark(#fff,#2a0418);--code:light-dark(#eef3ee,#08151b);--ok:light-dark(#12664a,#7fd9b4);--cv:light-dark(#0b5cad,#7cc4ff);--cf:light-dark(#994400,#ffb870);--ck:light-dark(#7b2fbf,#cba6ff);--cs:light-dark(#17683a,#8fdc9f);--cn:light-dark(#b3123f,#ff8fa3);--ct:light-dark(#00656b,#5fd6d0);--cc:light-dark(#55656b,#93a5ab)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Overpass,"M PLUS 1p","Hiragino Sans","Noto Sans JP",sans-serif;font-weight:400;overflow-x:clip}
@@ -60,6 +60,8 @@ label{font-weight:700;display:block;margin-bottom:4px}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:170px;margin:12px 0 24px}.week div{display:flex;flex-direction:column;justify-content:flex-end;text-align:center;font-size:13px}.week i{background:var(--route);border-radius:4px 4px 0 0;min-height:2px}
 .row{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}.row button{border-width:1px;flex:none;padding:6px 12px;font-size:14px}
 pre,code,.opt.m,#ans{font-variant-ligatures:none}
+.c-v{color:var(--cv)}.c-f{color:var(--cf)}.c-k{color:var(--ck)}.c-s{color:var(--cs)}.c-n{color:var(--cn)}.c-t{color:var(--ct)}.c-c{color:var(--cc)}pre i,.lg i{font-style:normal}
+.lg{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;margin:12px 0 6px}.lg i{font-weight:700}.lg span{color:var(--sub)}.lesson .lg+pre{margin-top:0}
 .read{display:inline-block;padding:6px 0;font-weight:700}
 .lesson{max-width:720px}.lesson h1{font-size:clamp(25px,4vw,34px);margin:4px 0 20px;overflow-wrap:anywhere}.lesson h2{font-size:20px;margin:32px 0 10px}.lesson p+p{margin-top:12px}.lesson pre{margin:14px 0}.lesson ul,.lesson ol{padding-left:1.4em;margin:10px 0}.lesson li{margin:5px 0}.lesson .fb{margin:20px 0}
 .lesson .res{margin:-6px 0 18px;padding-left:16px;border-left:3px solid var(--ok)}.res b{font-size:14px;color:var(--ok)}.lesson .res pre{margin:0;padding:2px 0;background:none}

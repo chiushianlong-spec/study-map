@@ -118,6 +118,89 @@ function viewUnit(u) {
   app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start({left, weak, all: qs}[b.dataset.start], '#' + u.id));
 }
 
+// ---- コードの色分け ----
+// 色の種類: v 変数 / f 関数 / k 決まった言葉 / s 文字列 / n 数 / t タグ・型・部品 / c 説明(コメント)
+const words = s => new Set(s.split(' '));
+const KEY = words('const let var function return if else for of in while do break continue new class extends constructor this try catch finally throw async await import export from default typeof instanceof switch case type interface true false null undefined as super delete void');
+const TYPES = words('string number boolean any unknown never void');
+const TOOLS = words('console document window process localStorage JSON Math Object Array Promise Date Number String Boolean Error crypto location navigator event module');
+const VOID = words('img input br meta link hr source');
+const SQLKEY = /^(select|insert|into|values|update|set|delete|from|where|order|by|group|limit|offset|inner|left|join|on|as|and|or|not|null|is|in|like|create|table|index|primary|key|references|alter|add|column|begin|commit|rollback|asc|desc|integer|text|date|boolean|varchar|decimal)$/i;
+const KIND = {v: '変数', f: '関数', k: '決まった言葉', s: '文字列', n: '数', t: 'タグ・型・部品', c: '説明(コメント)'};
+function langOf(x) {
+  if (/^(on:|server \{|(GET|DELETE|POST) +\/)/m.test(x)) return '';
+  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|BEGIN)\b/m.test(x) && !/\b(const|await|app\.)/.test(x)) return 'sql';
+  if (/\b(const|let|function|import|export|await|return|console|interface|class) |=>|\bclass \w+ {|\btype \w+(<\w+>)? =|\w\.\w+\(|^\s*\w+\(.*\);?$|^if \(/m.test(x) && !/^(FROM |\$ |services:|on:)/m.test(x) && !/^\s*<(!DOCTYPE|script|form method|header|ul|ol|label|h1|a |button class="btn)/.test(x)) return 'js';
+  if (/^\s*<\/?[a-zA-Z!]/.test(x)) return /=\{|\{\w/.test(x) ? 'jsx' : 'html';
+  if (/^\s*[.#:@*a-z][^\n;=]*\{/m.test(x) && /[\w-]+\s*:\s*[^;{]+;|@/.test(x) || /^[a-z-]+:[^;]+;/.test(x.trim()) || /^[a-z-]+:\s*(\n\s*)?(repeat|clamp)\(/.test(x.trim())) return 'css';
+  return /^\s*(\{|\/\/ [^\n]*\n\{|"\w+" *=|\?\?\? \w+ =|[\w.?]+;|price )/.test(x) ? 'js' : '';
+}
+// 文字を [種類, 文字] の並びに分ける。つなげると必ず元の文字に戻る
+function tokens(src, lang) {
+  const out = [], put = (k, x) => out.push([k, x]); let i = 0, m;
+  const eat = re => { re.lastIndex = i; m = re.exec(src); if (m) i += m[0].length; return m && m[0]; };
+  const STR = /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/y, NUM = /\d[\d.]*/y; let x;
+  if (lang === 'sql' || lang === 'css') {
+    while (i < src.length) {
+      if (x = eat(lang === 'sql' ? /--[^\n]*/y : /\/\*[\s\S]*?\*\//y)) put('c', x);
+      else if (x = eat(STR)) put('s', x);
+      else if (lang === 'css' && (x = eat(/--[\w-]+/y))) put('v', x);
+      else if (lang === 'css' && (x = eat(/#[0-9a-f]{3,8}\b(?=[^{]*[;}])/iy))) put('n', x);
+      else if (lang === 'css' && (x = eat(/[.#:@]*[a-z*&][\w\-.:#> ]*(?=[^{};]*\{)/iy))) put(x[0] === '@' ? 'k' : 't', x);
+      else if (x = eat(/\d[\d.]*(?:%|[a-z]+)?/y)) put('n', x);
+      else if (x = eat(/[A-Za-z_][\w-]*/y)) {
+        const call = src[i] === '(';
+        put(lang === 'sql' ? SQLKEY.test(x) ? 'k' : call ? 'f' : '' : call ? 'f' : /^\s*:/.test(src.slice(i)) ? 'k' : '', x);
+      }
+      else put('', src[i++]);
+    }
+    return out;
+  }
+  const fns = new Set([...src.matchAll(/function\s+([\w$]+)|(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^()]*\)|[\w$]+)\s*=>/g)].map(a => a[1] || a[2]));
+  const st = [{m: lang === 'js' ? 'js' : 'text', b: []}], html = lang === 'html';
+  let prev = '', pk = ''; // 直前の意味のある文字と種類
+  const go = (k, x) => { put(k, x); if (x.trim() && k !== 'c') { prev = x.trim(); pk = k; } };
+  while (i < src.length) {
+    const top = st[st.length - 1];
+    if (x = eat(/<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}/y)) { put('c', x); continue; }
+    if ((top.m !== 'tag') && (top.m === 'text' || !/[\w$)\]]$/.test(prev) || pk === 'k') && (x = eat(/<\/?[A-Za-z][\w.]*|<\/?(?=>)/y))) {
+      go('t', x); st.push({m: 'tag', end: x[1] === '/', leaf: VOID.has(x.slice(1)), b: []}); continue;
+    }
+    if (top.m === 'text') { if (!html && src[i] === '{') { go('', src[i++]); st.push({m: 'js', b: [], sub: true}); } else go('', eat(/[^<{]+/y) || src[i++]); continue; }
+    if (top.m === 'tag') {
+      if (x = eat(/\/?>/y)) { go('t', x); st.pop(); if (top.end) { if (st.length > 1 && st[st.length - 1].m === 'text') st.pop(); } else if (x === '>' && !top.leaf) st.push({m: 'text', b: []}); prev = '>'; pk = ''; }
+      else if (x = eat(STR)) go('s', x);
+      else if (src[i] === '{') { go('', src[i++]); st.push({m: 'js', b: [], sub: true}); }
+      else go('', eat(/[\w-]+/y) || src[i++]);
+      continue;
+    }
+    if (x = eat(/\/\/[^\n]*|\/\*[\s\S]*?\*\//y)) { put('c', x); continue; }
+    if (x = eat(STR)) { go('s', x); continue; }
+    if (src[i] === '`') { // `文字${式}文字`
+      const t = eat(/`(?:\\.|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*`/y);
+      if (t) { t.split(/(\$\{(?:[^{}]|\{[^{}]*\})*\})/).forEach((y, j) => { if (j % 2) { put('k', '${'); tokens(y.slice(2, -1), 'js').forEach(a => out.push(a)); put('k', '}'); } else if (y) put('s', y); }); prev = '`'; pk = 's'; continue; }
+    }
+    if (x = eat(NUM)) { go('n', x); continue; }
+    if (x = eat(/[A-Za-z_$][\w$]*/y)) {
+      const next = src.slice(i).match(/^\s*(\(|\?:|:|<\w+>\()?/)[1], member = /^\??\.$/.test(prev), inObj = top.b[top.b.length - 1] === '{';
+      go(member ? next === '(' ? 'f' : ''
+        : KEY.has(x) && !(next === ':' && inObj) ? 'k'
+        : (next === ':' || next === '?:') && inObj && /[{,;\w"'\])\}]$/.test(prev) && prev !== '?' ? ''
+        : next && next.endsWith('(') || fns.has(x) ? 'f'
+        : TYPES.has(x) ? 't' : TOOLS.has(x) ? '' : /^[A-Z][a-z\d]*[a-zA-Z\d]*$|^T$/.test(x) && !/^[A-Z\d_]{2,}$/.test(x) ? 't' : 'v', x);
+      continue;
+    }
+    const c = src[i];
+    if ('({['.includes(c)) top.b.push(c);
+    if (')}]'.includes(c)) { if (c === '}' && top.sub && !top.b.length) { st.pop(); go('', c); i++; continue; } top.b.pop(); }
+    if (x = eat(/\.\.\.|\?\.|=>|\s+/y)) go('', x); else { go('', c); i++; }
+  }
+  return out;
+}
+function paint(src) { const l = langOf(src); return (l ? tokens(src, l) : [['', src]]).map(([k, x]) => k ? `<i class="c-${k}">${esc(x)}</i>` : esc(x)).join(''); }
+// そのコードに出てくる色だけの説明
+function legend(html) { const ks = Object.keys(KIND).filter(k => html.includes(`class="c-${k}"`)); return ks.length ? `<p class="lg"><span>色の見かた</span>${ks.map(k => `<i class="c-${k}">${KIND[k]}</i>`).join('')}</p>` : ''; }
+
 // ---- レッスン ----
 const READ = Object.values(TOPIC).filter(t => LESSON[t.id]);
 const rich = s => fmt(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
@@ -131,7 +214,7 @@ function lessonHtml(text) {
     else if (l.startsWith('```')) {
       L.shift(); const c = take(/^(?!```)/); L.shift();
       const code = c.filter(x => !x.startsWith('=> ')), got = c.filter(x => x.startsWith('=> ')).map(x => x.slice(3));
-      out.push(`<pre tabindex="0">${esc(code.join('\n'))}</pre>${got.length ? `<div class="res"><b>結果</b><pre tabindex="0">${esc(got.join('\n'))}</pre></div>` : ''}`);
+      out.push(`<pre tabindex="0">${paint(code.join('\n'))}</pre>${got.length ? `<div class="res"><b>結果</b><pre tabindex="0">${esc(got.join('\n'))}</pre></div>` : ''}`);
     }
     else if (l.startsWith('## ')) out.push(`<h2>${rich(L.shift().slice(3))}</h2>`);
     else if (l.startsWith('- ')) out.push(list(take(/^- /), 'ul', ''));
@@ -142,6 +225,8 @@ function lessonHtml(text) {
     else if (l.startsWith('* ')) out.push(`<h2>覚えておくこと</h2>${list(take(/^\* /), 'ul', 'keep')}`);
     else out.push(`<p>${rich(take(/^(?!```|## |- |\d+\. |! |\? |\* )./).join('\n'))}</p>`);
   }
+  const first = out.findIndex(x => x.startsWith('<pre')); // 色の説明は、最初のコードの前に1回だけ
+  if (first >= 0) out.splice(first, 0, legend(out.join('')));
   return out.join('');
 }
 const nextRead = t => READ[READ.indexOf(t) + 1];
@@ -186,7 +271,7 @@ function viewQuiz(fresh) {
   app.innerHTML = `<main class="w"><div class="quiz"><a class="back" href="${S.back}" data-quit>← テストをやめる(ここまでの結果は残ります)</a>
   <div class="dots" role="img" aria-label="${S.ids.length}問中${S.i + 1}問目">${S.ids.map((id, i) => `<i class="${S.out[id] || (i === S.i ? 'now' : '')}"></i>`).join('')}</div>
   <p class="sub">${S.i + 1} / ${S.ids.length}問目・${esc(TOPIC[q.t].name)}</p><h2 tabindex="-1">${fmt(q.text)}</h2>
-  ${q.code ? `<pre tabindex="0">${esc(q.code)}</pre>` : ''}
+  ${q.code ? `${legend(paint(q.code))}<pre tabindex="0">${paint(q.code)}</pre>` : ''}
   ${q.opts ? S.order.map(i => { const o = q.opts[i][0], x = S.wrong.includes(i), ok = S.end && i === 0;
       return `<button class="opt ${wide(o) ? '' : 'm'} ${x ? 'x' : ''} ${ok ? 'o' : ''}" data-pick="${i}" ${x || S.end ? 'disabled' : ''}>${esc(o)}${ok ? '(正解)' : ''}</button>`; }).join('')
     : `<label for="ans">答えを入力</label><form class="ans" id="af"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(S.end ? q.ok[0] : S.text)}" ${S.end ? 'disabled' : ''}><button ${S.end ? 'disabled' : ''}>答え合わせ</button></form>`}
