@@ -1,0 +1,320 @@
+{
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const fmt = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+const pad = n => String(n).padStart(2, '0');
+const day = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// ---- 地図のデータを引きやすい形にする ----
+const PH = {}, UN = {}, UNITS = [], TOPIC = {}, Q = {};
+for (const area of ROADMAP) for (const [id, name, span, goal, units] of area.phases) {
+  PH[id] = {id, name, span, goal, area, units: units.map(([uid, uname, ts]) => {
+    const u = {id: uid, name: uname, phase: id, topics: ts.map((n, i) => ({id: uid + 'abcdefgh'[i], name: n, unit: uid}))};
+    u.topics.forEach(t => TOPIC[t.id] = t); UN[uid] = u; UNITS.push(u); return u;
+  })};
+}
+for (const list of Object.values(QUIZ)) for (const x of list) Q[x.id] = x;
+const qsOf = u => u.topics.flatMap(t => QUIZ[t.id] || []);
+
+// ---- 記録(単元ごとに1つ、学習記録は1件ごとに1つ) ----
+let docs = {}, col = null, ready = false, local = false;
+const LS = 'study-map';
+const unitDoc = uid => docs['u-' + uid] || {learn: {}, res: {}};
+const learn = t => unitDoc(t.unit).learn?.[t.id] || 0;
+const res = q => unitDoc(TOPIC[q.t].unit).res?.[q.id]?.r;
+const queue = {};
+function note(t) { $('#note').innerHTML = t ? `<div class="note"><div class="w">${esc(t)}</div></div>` : ''; }
+function save(id, body) { // body = null で削除
+  if (body) docs[id] = body; else delete docs[id];
+  if (local) { try { localStorage.setItem(LS, JSON.stringify(docs)); } catch { note('この画面では記録を保存できません。'); } return; }
+  const go = async () => { const d = col.doc(id); body ? await d.set(body) : await d.delete(); };
+  queue[id] = (queue[id] || Promise.resolve()).then(go)
+    .catch(() => new Promise(r => setTimeout(r, 1500)).then(go))
+    .then(() => note(''), () => note('保存できませんでした。通信を確かめて、もう一度操作してください。'));
+}
+function patch(uid, part) {
+  const o = unitDoc(uid);
+  save('u-' + uid, {learn: {...o.learn, ...part.learn}, res: {...o.res, ...part.res}});
+}
+
+// ---- 理解度の判定 ----
+// ok = 全問ヒントなしで正解 / hint = ヒントありで正解 / miss = 答えを見た / part = 途中 / none = まだ
+function state(t) {
+  const list = QUIZ[t.id]; if (!list) return 'noquiz';
+  const r = list.map(res);
+  if (r.every(x => !x)) return 'none';
+  if (r.includes('miss')) return 'miss';
+  if (r.some(x => !x)) return 'part';
+  return r.includes('hint') ? 'hint' : 'ok';
+}
+// 作品づくりや応募など、問題で確かめるものではない単元
+const noTest = u => /^(f7|b9|b1-4)/.test(u.id);
+const LABEL = {ok: '理解できている', hint: 'あと少し', miss: '要復習', part: 'テスト途中', none: 'テストはまだ', noquiz: 'テストは準備中'};
+const CLS = {part: 'none', noquiz: 'none'};
+const stat = ts => ({n: ts.length, learned: ts.filter(t => learn(t) === 2).length, ok: ts.filter(t => state(t) === 'ok').length, quiz: ts.filter(t => QUIZ[t.id]).length});
+const topicsOf = p => p.units.flatMap(u => u.topics);
+const cleared = p => { const s = stat(topicsOf(p)); return s.quiz ? s.ok === s.quiz : s.learned === s.n; };
+const started = p => topicsOf(p).some(t => learn(t) || !['none', 'noquiz'].includes(state(t)));
+const reviewQs = () => Object.values(Q).filter(q => ['hint', 'miss'].includes(res(q)));
+
+// ---- 地図 ----
+const LAND = 'M40 128C30 74 84 34 146 38 196 40 214 18 262 30 318 42 338 88 326 136 316 190 268 214 212 210 164 208 140 226 98 214 58 202 46 170 40 128Z';
+const PTS = [[82,170],[72,116],[112,76],[162,98],[140,150],[190,178],[240,156],[224,104],[262,66],[292,112]];
+function isle(area) {
+  const ps = area.phases.map(p => PH[p[0]]), pts = ps.length < 8 ? [0,1,2,3,5,6,8].map(i => PTS[i]) : PTS.slice(0, 9);
+  const cur = ps.find(p => !cleared(p)), ci = cur ? ps.indexOf(cur) : ps.length - 1;
+  const line = a => a.map((p, i) => (i ? 'L' : 'M') + p).join('');
+  return `<svg viewBox="0 0 360 244" role="group" aria-label="${area.name}の地図">
+  <path d="${LAND}" transform="translate(5 8)" fill="var(--brown)" opacity=".35"/><path d="${LAND}" fill="var(--land)" stroke="var(--brown)" stroke-width="2"/>
+  ${[.86,.7,.52,.34].map(s => `<path d="${LAND}" transform="translate(${182 * (1 - s)} ${122 * (1 - s)}) scale(${s})" fill="none" stroke="var(--brown)" stroke-width="${1.2 / s}" opacity=".4"/>`).join('')}
+  <path d="${line(pts)}" fill="none" stroke="var(--route)" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>
+  ${ci ? `<path d="${line(pts.slice(0, ci + 1))}" fill="none" stroke="var(--route)" stroke-width="5" stroke-linejoin="round"/>` : ''}
+  ${ps.map((p, i) => { const [x, y] = pts[i], c = cleared(p), s = started(p);
+    return `<a href="#${p.id}" aria-label="フェーズ${i + 1} ${esc(p.name)}"><circle cx="${x}" cy="${y}" r="17" fill="var(--${c ? 'route' : 'land'})" stroke="var(--${c || s ? 'route' : 'brown'})" stroke-width="3.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" ${c ? 'style="fill:var(--on)"' : ''}>${i + 1}</text></a>`; }).join('')}
+  <text x="180" y="240" text-anchor="middle">${area.name}</text></svg>`;
+}
+function nextUnit() {
+  const has = UNITS.filter(u => qsOf(u).length);
+  return has.find(u => qsOf(u).some(q => !res(q)));
+}
+let openPhase = null;
+function viewMap() {
+  const all = stat(Object.values(TOPIC)), nx = nextUnit(), rv = reviewQs().length;
+  const cur = openPhase || nx?.phase || 'f7';
+  app.innerHTML = `<div class="hero" style="background:var(--sea)"><div class="w"><div class="top"><div>
+   <h1 tabindex="-1">フルスタック学習地図</h1>
+   <div class="fig"><div><b>${all.ok}<small> / ${all.quiz}</small></b><span>テストで理解を確認できた項目</span></div><div><b>${all.learned}<small> / ${all.n}</small></b><span>学んだ項目</span></div></div></div>
+   <div class="next"><p class="sub">次にやること</p>${nx
+     ? `<h2>${esc(nx.name)}の確認テスト</h2><a class="btn go" href="#${nx.id}">この単元を開く</a>`
+     : rv ? `<h2>まちがえた${rv}問の復習</h2><a class="btn go" href="#review">復習を開く</a>` : `<h2>今あるテストは全部クリアです</h2><a class="btn go" href="#f7">作品づくりへ進む</a>`}</div></div>
+   <div class="isles">${ROADMAP.map(isle).join('')}</div>
+   <div class="key"><span><i class="d"></i>クリア</span><span><i></i>学習中</span><span><i class="n"></i>これから</span></div></div></div>
+  <main class="w">${ROADMAP.map(a => `<section class="area"><h2>${a.name}</h2>${a.phases.map(([id], i) => {
+    const p = PH[id], s = stat(topicsOf(p));
+    return `<details id="p-${id}" ${id === cur ? 'open' : ''}><summary><span class="num ${cleared(p) ? 'd' : started(p) ? 'p' : ''}">${i + 1}</span><span><h3>${esc(p.name)}</h3><span class="sub">目安 ${p.span}${s.quiz ? '・テストあり' : ''}</span></span>
+     <span class="m"><span class="bar" style="display:block"><i style="width:${s.learned / s.n * 100}%"></i><i style="width:${s.ok / s.n * 100}%"></i></span><span class="sub">学んだ ${s.learned}/${s.n}${s.quiz ? `・理解 ${s.ok}` : ''}</span></span></summary>
+     <div class="units"><p class="sub">目標:${esc(p.goal)}</p>${p.units.map(u => { const v = stat(u.topics);
+       return `<a class="unit" href="#${u.id}"><span>${esc(u.name)}</span><span>${v.quiz ? `理解 ${v.ok}/${v.quiz}` : `学んだ ${v.learned}/${v.n}`}</span></a>`; }).join('')}</div></details>`; }).join('')}</section>`).join('')}
+   <p class="sub">確認テストは全${Object.keys(Q).length}問です。言語選びと就職準備は、できたら印をつける形です。</p></main>`;
+}
+
+// ---- 単元 ----
+function viewUnit(u) {
+  const qs = qsOf(u), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
+  openPhase = u.phase;
+  app.innerHTML = `<main class="w"><a class="back" href="#${u.phase}">← ${esc(PH[u.phase].name)}</a><h1 tabindex="-1">${esc(u.name)}</h1>
+  <p class="sub" style="margin:10px 0 20px">${noTest(u) ? '実際にやってみて、できたら印をつける単元です。' : '学んだ項目に印をつけてから、テストで本当にわかっているか確かめます。'}</p>
+  ${u.topics.map(t => { const s = state(t);
+    return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span></div>
+    <div class="seg" role="group" aria-label="${esc(t.name)}の学習状況">${['まだ', '学習中', '学んだ'].map((l, i) => `<button data-learn="${t.id}" data-v="${i}" aria-pressed="${learn(t) === i}" ${ready ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`; }).join('')}
+  <div class="acts">${!qs.length ? (noTest(u) ? '' : '<p class="sub">この単元のテストはまだありません。</p>') :
+    `${left.length ? `<button class="go" data-start="left" ${ready ? '' : 'disabled'}>${left.length === qs.length ? 'テストを始める' : '続きから'}(${left.length}問)</button>` : ''}
+     ${weak.length ? `<button ${left.length ? '' : 'class="go"'} data-start="weak">まちがえた問題だけ(${weak.length}問)</button>` : ''}
+     ${left.length < qs.length ? `<button data-start="all">最初からやり直す(${qs.length}問)</button>` : ''}`}</div></main>`;
+  app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start({left, weak, all: qs}[b.dataset.start], '#' + u.id));
+}
+
+// ---- テスト ----
+let S = null;
+const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Math.random() * i-- | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function start(qs, back) { S = {ids: qs.map(q => q.id), i: 0, back, out: {}}; load(); viewQuiz(true); }
+function load() { const q = Q[S.ids[S.i]]; Object.assign(S, {order: q.opts ? shuffle(q.opts.map((_, i) => i)) : null, wrong: [], hint: false, end: '', text: '', last: ''}); }
+function finish(r) {
+  const q = Q[S.ids[S.i]]; S.end = r; S.out[q.id] = r;
+  patch(TOPIC[q.t].unit, {res: {[q.id]: {r, d: day()}}});
+}
+const norm = s => s.normalize('NFKC').trim().replace(/^["'`「]+|["'`」;]+$/g, '').replace(/\s+/g, ' ');
+function pick(i) {
+  if (i === 0) finish(S.wrong.length || S.hint ? 'hint' : 'ok');
+  else { S.wrong.push(i); S.hint = true; S.last = Q[S.ids[S.i]].opts[i][1]; }
+  viewQuiz();
+}
+function answer() {
+  const q = Q[S.ids[S.i]], v = norm(S.text); if (!v) return;
+  if (q.ok.some(o => norm(o) === v)) finish(S.wrong.length || S.hint ? 'hint' : 'ok');
+  else { S.wrong.push(v); S.hint = true; S.last = `「${v}」ではありません。ヒントを読んで、もう一度考えてみましょう。`; }
+  viewQuiz();
+}
+const wide = s => /[^\x00-\x7f]/.test(s);
+function viewQuiz(fresh) {
+  if (S.i >= S.ids.length) return viewResult();
+  const q = Q[S.ids[S.i]];
+  app.innerHTML = `<main class="w"><div class="quiz"><a class="back" href="${S.back}" data-quit>← テストをやめる(ここまでの結果は残ります)</a>
+  <div class="dots" role="img" aria-label="${S.ids.length}問中${S.i + 1}問目">${S.ids.map((id, i) => `<i class="${S.out[id] || (i === S.i ? 'now' : '')}"></i>`).join('')}</div>
+  <p class="sub">${S.i + 1} / ${S.ids.length}問目・${esc(TOPIC[q.t].name)}</p><h2 tabindex="-1">${fmt(q.text)}</h2>
+  ${q.code ? `<pre tabindex="0">${esc(q.code)}</pre>` : ''}
+  ${q.opts ? S.order.map(i => { const o = q.opts[i][0], x = S.wrong.includes(i), ok = S.end && i === 0;
+      return `<button class="opt ${wide(o) ? '' : 'm'} ${x ? 'x' : ''} ${ok ? 'o' : ''}" data-pick="${i}" ${x || S.end ? 'disabled' : ''}>${esc(o)}${ok ? '(正解)' : ''}</button>`; }).join('')
+    : `<label for="ans">答えを入力</label><form class="ans" id="af"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(S.end ? q.ok[0] : S.text)}" ${S.end ? 'disabled' : ''}><button ${S.end ? 'disabled' : ''}>答え合わせ</button></form>`}
+  <div role="status">${S.last && !S.end ? `<div class="fb"><b>おしい、ここが違います</b>${fmt(S.last)}</div>` : ''}
+  ${S.hint && !S.end ? `<div class="fb"><b>ヒント</b>${fmt(q.hint)}</div>` : ''}
+  ${S.end ? `<div class="fb o"><b>${{ok: '正解です', hint: 'ヒントを使って正解です', miss: `答え:${esc(q.opts ? q.opts[0][0] : q.ok[0])}`}[S.end]}</b>${fmt(q.exp)}</div>` : ''}</div>
+  <div class="acts">${S.end ? `<button class="go" data-next>${S.i + 1 < S.ids.length ? '次の問題' : '結果を見る'}</button>`
+    : S.hint ? '<button data-show>答えと解説を見る</button>' : '<button data-hint>わからない(ヒントを見る)</button>'}</div></div></main>`;
+  app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(+b.dataset.pick));
+  const on = (s, f) => { const e = $(s); if (e) e.onclick = f; };
+  on('[data-hint]', () => { S.hint = true; viewQuiz(); });
+  on('[data-show]', () => { finish('miss'); viewQuiz(); });
+  on('[data-next]', () => { S.i++; if (S.i < S.ids.length) load(); viewQuiz(true); });
+  on('[data-quit]', e => { e.preventDefault(); quit(S.back); });
+  const f = $('#af'); if (f) { f.onsubmit = e => { e.preventDefault(); answer(); }; $('#ans').oninput = e => S.text = e.target.value; }
+  if (fresh) { scrollTo(0, 0); $('h2').focus({preventScroll: true}); }
+  else if (S.end) $('[data-next]').focus();
+  else if ($('#ans')) $('#ans').focus();
+}
+function quit(to) { S = null; if (location.hash === to) render(); else location.hash = to; }
+function viewResult() {
+  const ts = [...new Set(S.ids.map(i => Q[i].t))].map(t => TOPIC[t]);
+  const c = r => Object.values(S.out).filter(x => x === r).length, weak = S.ids.filter(i => S.out[i] !== 'ok').map(i => Q[i]);
+  app.innerHTML = `<main class="w"><h1 tabindex="-1">${S.ids.length}問中${c('ok')}問、自力で正解</h1>
+  <p style="margin:10px 0 20px">ヒントを使って正解 ${c('hint')}問・答えを見た ${c('miss')}問</p>
+  <h2 style="margin-bottom:12px">項目ごとの理解度</h2>${ts.map(t => { const s = state(t); return `<div class="topic"><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${LABEL[s]}</span></div>`; }).join('')}
+  <p class="sub">${weak.length ? '「要復習」と「あと少し」は、教材を見直してから、日をあけてもう一度解くと定着しやすくなります。' : '自力で全問正解です。次の単元へ進みましょう。'}</p>
+  <div class="acts"><button class="go" data-back>${S.back === '#review' ? '復習へ戻る' : '単元へ戻る'}</button>${weak.length ? `<button data-again>まちがえた問題をもう一度(${weak.length}問)</button>` : ''}<button data-map>地図を見る</button></div></main>`;
+  const b = S.back;
+  $('[data-back]').onclick = () => quit(b); $('[data-map]').onclick = () => quit('#map');
+  if (weak.length) $('[data-again]').onclick = () => start(weak, b);
+  scrollTo(0, 0); $('h1').focus({preventScroll: true});
+}
+
+// ---- 復習 ----
+function viewReview() {
+  const qs = reviewQs(), by = {};
+  qs.forEach(q => (by[q.t] ??= []).push(q));
+  const ts = Object.keys(by).map(t => TOPIC[t]).sort((a, b) => (state(b) === 'miss') - (state(a) === 'miss'));
+  app.innerHTML = `<main class="w"><h1 tabindex="-1">復習</h1>${qs.length ? `<p style="margin:10px 0">ヒントなしで解けなかった問題が${qs.length}問あります。自力で正解すると、ここから消えます。</p>
+  <div class="acts" style="margin:0 0 24px"><button class="go" id="rv">${qs.length > 10 ? 'まず10問を復習する' : `${qs.length}問を復習する`}</button></div>
+  ${ts.map(t => { const s = by[t.id].some(q => res(q) === 'miss') ? 'miss' : 'hint'; return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="sub"><a href="#${t.unit}">${esc(UN[t.unit].name)}</a></span></div><span class="st ${s}">${LABEL[s]}(${by[t.id].length}問)</span></div>`; }).join('')}`
+  : `<p style="margin:10px 0 20px">復習する問題はありません。テストでまちがえたり、ヒントを使ったりした問題がここに集まります。</p><a class="btn go" href="#${nextUnit()?.id || 'map'}">${nextUnit() ? 'テストを開く' : '地図を見る'}</a>`}</main>`;
+  if (qs.length) $('#rv').onclick = () => start([...qs].sort((a, b) => (res(b) === 'miss') - (res(a) === 'miss')).slice(0, 10), '#review');
+}
+
+// ---- 学習記録 ----
+let draft = {min: '', memo: ''}, undo = null;
+const logs = () => Object.entries(docs).filter(([k]) => k.startsWith('log-')).map(([id, d]) => ({id, ...d})).sort((a, b) => b.id < a.id ? -1 : 1);
+function logSide() {
+  const L = logs(), days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k: day(d), l: '日月火水木金土'[d.getDay()]}; });
+  days.forEach(d => d.m = L.filter(x => x.date === d.k).reduce((s, x) => s + x.min, 0));
+  const max = Math.max(60, ...days.map(d => d.m));
+  $('#side').innerHTML = `<h2>この7日間 ${days.reduce((s, d) => s + d.m, 0)}分</h2><div class="week">${days.map(d => `<div>${d.m || ''}<i style="height:${d.m / max * 110}px"></i>${d.l}</div>`).join('')}</div>
+  <h2>これまでの記録</h2>${undo ? '<div class="row"><span>1件消しました</span><button id="undo">元に戻す</button></div>' : ''}${L.slice(0, 60).map(x => `<div class="row"><span><b>${esc(x.date)}・${esc(x.min)}分</b><br>${esc(x.memo || '')}</span><button data-del="${esc(x.id)}" aria-label="${esc(x.date)}の記録を消す">消す</button></div>`).join('') || '<p class="sub">まだ記録はありません。5分だけの日も、書いておくと続きます。</p>'}`;
+  $('#side').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { undo = [b.dataset.del, docs[b.dataset.del]]; save(b.dataset.del, null); logSide(); });
+  if (undo) $('#undo').onclick = () => { save(...undo); undo = null; logSide(); };
+}
+function viewLog() {
+  app.innerHTML = `<main class="w"><h1 tabindex="-1" style="margin-bottom:20px">学習記録</h1><div class="logs"><form id="lf"><div class="f"><label for="min">今日の学習時間(分)</label><input id="min" type="number" inputmode="numeric" min="1" max="1440" required value="${esc(draft.min)}"><div class="pre">${[15, 30, 60, 120].map(m => `<button type="button" data-m="${m}">${m}分</button>`).join('')}</div></div>
+  <div class="f"><label for="memo">やったこと・わからなかったこと</label><textarea id="memo" rows="4" maxlength="1000">${esc(draft.memo)}</textarea></div><button class="go" ${ready ? '' : 'disabled'}>記録する</button></form><div id="side"></div></div></main>`;
+  const a = $('#min'), b = $('#memo');
+  a.oninput = () => draft.min = a.value; b.oninput = () => draft.memo = b.value;
+  app.querySelectorAll('[data-m]').forEach(x => x.onclick = () => draft.min = a.value = x.dataset.m);
+  $('#lf').onsubmit = e => { e.preventDefault(); if (!ready) return; save('log-' + Date.now(), {date: day(), min: +a.value, memo: b.value.trim()}); draft = {min: '', memo: ''}; a.value = b.value = ''; undo = null; logSide(); };
+  logSide();
+}
+
+// ---- 記録の書き出し・読み込み(ほかの版への引っ越しとバックアップ) ----
+const APP = 'study-map-1';
+const dump = () => JSON.stringify({app: APP, date: day(), docs});
+const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
+// 貼られた文字を調べて、使える記録だけを取り出す。形が違えば null
+function parseDump(text) {
+  let o; try { o = JSON.parse(text.trim()); } catch { return null; }
+  if (o?.app !== APP || !o.docs || typeof o.docs !== 'object') return null;
+  const out = {};
+  for (const [id, d] of Object.entries(o.docs)) {
+    if (!d || typeof d !== 'object') continue;
+    if (UN[id.slice(2)] && id.startsWith('u-')) {
+      const uid = id.slice(2), learn = {}, res = {};
+      for (const [t, v] of Object.entries(d.learn || {})) if (TOPIC[t]?.unit === uid && [0, 1, 2].includes(v)) learn[t] = v;
+      for (const [q, v] of Object.entries(d.res || {})) if (Q[q] && TOPIC[Q[q].t].unit === uid && ['ok', 'hint', 'miss'].includes(v?.r)) res[q] = {r: v.r, d: isDay(v.d) ? v.d : day()};
+      out[id] = {learn, res};
+    } else if (/^log-\d+$/.test(id) && isDay(d.date) && d.min > 0 && d.min <= 1440) out[id] = {date: d.date, min: +d.min, memo: String(d.memo ?? '').slice(0, 1000)};
+  }
+  return out;
+}
+// 今の記録と合わせる。同じ問題は新しい日付のほう、学習状況は進んでいるほうを残す
+function mergeDump(inc) {
+  let n = 0;
+  for (const [id, d] of Object.entries(inc)) {
+    let next = d;
+    if (id.startsWith('u-')) {
+      const o = unitDoc(id.slice(2)); next = {learn: {...o.learn}, res: {...o.res}};
+      for (const t in d.learn) next.learn[t] = Math.max(next.learn[t] || 0, d.learn[t]);
+      for (const q in d.res) if (!next.res[q] || d.res[q].d >= next.res[q].d) next.res[q] = d.res[q];
+    }
+    if (JSON.stringify(next) !== JSON.stringify(docs[id])) { save(id, next); n++; }
+  }
+  return n;
+}
+function viewData() {
+  const a = Object.values(Q).filter(res).length, l = logs().length;
+  app.innerHTML = `<main class="w"><div class="quiz"><h1 tabindex="-1">データ</h1><p style="margin:10px 0 28px">今の記録:解いた問題 ${a}問・学習記録 ${l}件</p>
+  <h2>書き出す</h2><p style="margin-bottom:12px">記録を文字にしてコピーします。メモアプリなどに貼っておくと、バックアップになります。</p>
+  <div class="acts" style="margin:0 0 8px"><button class="go" id="cp" ${ready ? '' : 'disabled'}>記録をコピー</button>${window.PWA ? `<button id="dl">ファイルに保存</button>` : ''}</div>
+  <p class="sub" id="cpm" role="status"></p><textarea id="out" rows="4" readonly hidden aria-label="書き出した記録"></textarea>
+  <h2 style="margin-top:32px">読み込む</h2><p style="margin-bottom:12px">コピーした記録を貼り付けます。今の記録は消えず、合わせて1つになります。</p>
+  <label for="imp">コピーした記録</label><textarea id="imp" rows="4" spellcheck="false">${esc(draft.imp || '')}</textarea>
+  <div class="acts" style="margin-top:12px"><button id="im" ${ready ? '' : 'disabled'}>読み込む</button>${window.PWA ? '<label class="btn" for="file" style="margin:0">ファイルから選ぶ</label><input id="file" type="file" accept=".json,application/json" class="vh">' : ''}</div><p class="sub" id="imm" role="status"></p></div></main>`;
+  const load = text => { if (!ready) return; const inc = parseDump(text);
+    if (!inc) return $('#imm').textContent = '記録として読み取れませんでした。「記録をコピー」で写した文字を、最初から最後まで貼ってください。';
+    const n = mergeDump(inc); draft.imp = ''; viewData(); $('#imm').textContent = n ? '読み込みました。地図に反映されています。' : '新しい記録はありませんでした。'; };
+  $('#cp').onclick = async () => { const t = dump();
+    try { await navigator.clipboard.writeText(t); $('#cpm').textContent = 'コピーしました。'; }
+    catch { const o = $('#out'); o.hidden = false; o.value = t; o.select(); $('#cpm').textContent = '自動でコピーできませんでした。下の文字を全部選んで、コピーしてください。'; } };
+  $('#imp').oninput = e => draft.imp = e.target.value;
+  $('#im').onclick = () => load($('#imp').value);
+  if (window.PWA) {
+    $('#dl').onclick = () => { const u = URL.createObjectURL(new Blob([dump()], {type: 'application/json'})); const x = Object.assign(document.createElement('a'), {href: u, download: `gakushu-${day()}.json`}); x.click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
+    $('#file').onchange = async e => { const f = e.target.files[0]; if (f) load(await f.text()); };
+  }
+}
+
+// ---- 画面の切り替え ----
+app.addEventListener('click', e => { const b = e.target.closest('[data-learn]'); if (!b) return;
+  const t = b.dataset.learn, v = b.dataset.v; patch(TOPIC[t].unit, {learn: {[t]: +v}}); render();
+  $(`[data-learn="${t}"][data-v="${v}"]`)?.focus(); });
+function render() {
+  const h = location.hash.slice(1), nav = ['review', 'log', 'data'].includes(h) ? h : 'map';
+  document.querySelectorAll('nav a').forEach(a => a.hash === '#' + nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  if (S) return viewQuiz();
+  if (UN[h]) return viewUnit(UN[h]);
+  if (h === 'review') return viewReview();
+  if (h === 'log') return viewLog();
+  if (h === 'data') return viewData();
+  if (PH[h]) openPhase = h;
+  viewMap();
+}
+addEventListener('hashchange', () => { S = null; render(); const p = $('#p-' + location.hash.slice(1));
+  if (p) p.scrollIntoView(); else { scrollTo(0, 0); $('h1')?.focus({preventScroll: true}); } });
+function changed() { // 保存データが届いたとき。解いている途中や入力中の画面は作り直さない
+  if (S) return;
+  if (location.hash === '#log' && $('#side')) { $('#lf .go').disabled = false; logSide(); }
+  else if (location.hash === '#data' && $('#imp')) { $('#cp').disabled = $('#im').disabled = !ready; if (document.activeElement !== $('#imp')) viewData(); }
+  else render();
+}
+
+async function connect() {
+  const lo = () => { local = true; ready = true; try { docs = JSON.parse(localStorage.getItem(LS)) || {}; } catch { docs = {}; }
+    note(window.PWA ? '' : '記録は、このブラウザの中だけに保存されます。'); changed(); };
+  if (!window.claude?.use) return lo();
+  const slow = setTimeout(() => note('記録の読み込みに時間がかかっています。読み込めるまで、記録とテストは始められません。'), 10000);
+  const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]).catch(() => []);
+  const id = await user?.id?.();
+  if (!db || !id) { clearTimeout(slow); return lo(); }
+  col = db.collection('data/users/' + id);
+  col.onSnapshot(s => {
+    const d = {}; s.docs.forEach(x => d[x.id] = x.data()); docs = d;
+    if (!s.metadata.fromCache && !ready) { ready = true; clearTimeout(slow); note(''); }
+    changed();
+  }, () => { clearTimeout(slow); ready = false; note('記録に接続できません。ページを開き直してください。'); changed(); });
+}
+function boot(d) {
+  if (d?.S && d.S.ids.every(i => Q[i])) S = d.S;
+  if (d?.draft) draft = d.draft;
+  if (S && S.i >= S.ids.length) S = null;
+  render(); const p = PH[location.hash.slice(1)] && $('#p-' + location.hash.slice(1)); if (p) p.scrollIntoView();
+  connect();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({S, draft}));
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+}
