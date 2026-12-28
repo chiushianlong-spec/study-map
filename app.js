@@ -214,7 +214,8 @@ function lessonHtml(text) {
     else if (l.startsWith('```')) {
       L.shift(); const c = take(/^(?!```)/); L.shift();
       const code = c.filter(x => !x.startsWith('=> ')), got = c.filter(x => x.startsWith('=> ')).map(x => x.slice(3));
-      out.push(`<pre tabindex="0">${paint(code.join('\n'))}</pre>${got.length ? `<div class="res"><b>結果</b><pre tabindex="0">${esc(got.join('\n'))}</pre></div>` : ''}`);
+      const src = code.join('\n'), prose = !langOf(src) && /[。、]/.test(src); // 文章の例は折り返す
+      out.push(`<pre tabindex="0"${prose ? ' class="wrap"' : ''}>${paint(src)}</pre>${got.length ? `<div class="res"><b>結果</b><pre tabindex="0">${esc(got.join('\n'))}</pre></div>` : ''}`);
     }
     else if (l.startsWith('## ')) out.push(`<h2>${rich(L.shift().slice(3))}</h2>`);
     else if (l.startsWith('- ')) out.push(list(take(/^- /), 'ul', ''));
@@ -236,7 +237,7 @@ function viewLesson(t) {
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><article class="lesson" data-lesson="${t.id}"><a class="back" href="#${u.id}">← ${esc(u.name)}</a>
   <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${lessonHtml(LESSON[t.id])}
-  <div class="acts">${mustDo(t) ? `<button class="go" data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
+  <div class="acts">${mustDo(t) ? `<button ${learn(t) === 2 && nx ? '' : 'class="go"'} data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button ${mustDo(t) && learn(t) === 2 ? 'class="go"' : ''} data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
   <p class="sub" style="margin-top:10px" role="status">${mustDo(t) ? learn(t) === 2 ? '「学んだ」の印がついています。' : '「やってみよう」ができたら「できた」を押すと、「学んだ」の印がつきます。読んだだけなら、次へ進んでも大丈夫です。' : 'どちらを押しても、この項目に「学んだ」の印がつきます。'}${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
   const done = () => { if (learn(t) !== 2) patch(t.unit, {learn: {[t.id]: 2}}); };
   // 読んだだけの項目は「学習中」にする
