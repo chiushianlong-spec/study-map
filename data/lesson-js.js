@@ -80,6 +80,21 @@ console.log(typeof true);
 2. \`Number("5") + 1\`
 3. \`const a = 1; a = 2;\`(エラーの文を読んでみましょう)
 
+## 実務ではここまで見る
+仕事のコードでは、「動くか」に加えて「**読んだ人が意味を取り違えないか**」を見られます。
+- 単位を名前に入れる:\`time\` ではなく \`timeoutMs\`、\`price\` ではなく \`priceWithTax\`
+- true / false は、質問の形にする:\`isOpen\`、\`hasStock\`、\`canEdit\`
+- \`const\` で始め、\`let\` があれば「どこかで変わる」と身構えて読む
+- \`data\`、\`tmp\`、\`info\` のような、何でも入る名前を避ける
+
+\`\`\`
+const timeoutMs = 3 * 1000;
+const hasStock = 4 > 0;
+console.log(timeoutMs, hasStock);
+=> 3000 true
+\`\`\`
+\`3000\` と書くより \`3 * 1000\` と書くほうが、「3秒」だと伝わります。
+
 ! 入力欄から受け取った値は、数字を打ち込んでもらっても**文字列**です。計算する前に \`Number( )\` で数に変えます。
 
 ? \`const price = "100";\` のとき、\`price + 50\` は?
@@ -170,6 +185,22 @@ console.log(fee);
 ## やってみよう
 1. 点数が80以上なら「合格」、60以上なら「もう少し」、それ以外は「再挑戦」と出す
 2. 80、79、60、59 を入れて、境目を確かめる
+
+## 実務ではここまで見る
+条件が長くなったら、**意味に名前をつけます**。
+\`\`\`
+const user = { age: 70, isMember: false };
+const isSenior = user.age >= 65;
+const canDiscount = isSenior || user.isMember;
+console.log(canDiscount);
+=> true
+\`\`\`
+レビューでよく見られるのは、次の3つです。
+- 境目:「65歳以上」なら \`>=\`。仕様の「以上」「より上」「まで」を必ず確かめる
+- もれ:どの条件にも当てはまらないとき、どうなる?
+- 否定の重なり:\`if (!isNotReady)\` は読めない。\`if (isReady)\` にする
+
+「AかつBではない」のような条件は、**表にして全部の組み合わせ**を書き出すと、もれが見つかります。
 
 ! \`if (x = 5)\` は比較ではなく「5を入れる」です。比べるときは \`===\` を使います。
 
@@ -293,6 +324,22 @@ console.log(count);
 2. \`[120, 80, 200]\` の合計を、for...of で出す
 3. その中で100より大きいものだけを表示する
 
+## 実務ではここまで見る
+繰り返しで事故になりやすいのは、**回数が読めないとき**です。
+- \`while\` には、「最大何回まで」の止め方を入れておく
+- 繰り返しの中で通信やDBを呼んでいないか(件数の分だけ遅くなる)
+- 回している配列に、足したり消したりしない
+
+\`\`\`
+const list = [1, 2, 2, 3];
+for (let i = 0; i < list.length; i++) {
+  if (list[i] === 2) list.splice(i, 1);
+}
+console.log(list);
+=> [ 1, 2, 3 ]
+\`\`\`
+2を全部消したつもりが、1つ残りました。消すと後ろが前に詰まり、次の1つを飛ばすからです。\`list.filter(n => n !== 2)\` で、新しい配列を作るほうが安全です。
+
 ! よく似た \`for...in\` は、中身ではなく**番号やキー**を取り出します。配列には of を使います。
 
 ? \`for (let i = 0; i < 3; i++)\` は何周する?
@@ -394,6 +441,23 @@ console.log(price(3), price(20));
 2. 値段を渡すと、消費税10%を足した値段を返す関数を作る
 3. \`return\` を消すと何が出るか、予想してから試す
 
+## 実務ではここまで見る
+よい関数は、**名前と引数を見ただけで、使い方がわかります**。
+- 名前は動詞で始める:\`getUser\`(取る)、\`createOrder\`(作る)、\`isValid\`(調べる)
+- 引数が4つ以上なら、オブジェクトで受け取る
+- 計算する関数と、画面や保存を変える関数を分ける
+- 返す形をそろえる。あるときは配列、ないときは \`false\`、のようにばらばらにしない
+
+\`\`\`
+function shippingFee({ total, isRemote = false }) {
+  const base = total >= 5000 ? 0 : 500;
+  return isRemote ? base + 300 : base;
+}
+console.log(shippingFee({ total: 3000, isRemote: true }));
+=> 800
+\`\`\`
+呼ぶ側に \`isRemote: true\` と書いてあるので、読むだけで意味がわかります。
+
 ! \`return\` より後ろに書いた行は動きません。return で関数が終わるからです。
 
 ? \`area(2, 3) + area(1, 1)\` の値は?
@@ -492,6 +556,21 @@ for (const item of cart) {
 1. 好きな食べ物を3つ入れた配列を作る
 2. 1つ足して、\`length\` を見る
 3. 全部を \`console.log\` で1つずつ出す
+
+## 実務ではここまで見る
+APIから来る配列は、「あるはず」と思いこまないのが実務です。
+- 0件のとき \`list[0]\` は undefined。\`list[0].name\` は止まる
+- 最後の1つは \`list.at(-1)\`
+- 画面に出す前に、「0件」「1件」「とても多い」を考える
+
+\`\`\`
+const list = [];
+console.log(list[0]?.name ?? "まだありません");
+console.log([3, 5, 8].at(-1));
+=> まだありません
+=> 8
+\`\`\`
+受け取った配列を直接変えない(\`push\` や \`sort\` をしない)ことも、大事な作法です。渡した側のデータまで変わってしまいます。
 
 ! ない番号を読んでもエラーにはならず、\`undefined\` が返ります。「なぜか undefined」のときは、番号のずれを疑います。
 
@@ -595,6 +674,22 @@ console.log(user.address?.city);
 1. 自分の好きな映画を、題名と公開年のオブジェクトにする
 2. 3本分を配列に入れる
 3. 題名だけを順に表示する
+
+## 実務ではここまで見る
+仕事では、**APIの返事をそのまま画面で使わず**、使いやすい形に直してから渡すことがよくあります。
+\`\`\`
+const api = { user_name: "はる", created_at: "2026-05-01", tel: null };
+const user = {
+  name: api.user_name,
+  createdAt: api.created_at,
+  tel: api.tel ?? "未登録",
+};
+console.log(user);
+=> { name: 'はる', createdAt: '2026-05-01', tel: '未登録' }
+\`\`\`
+APIの項目名が変わっても、直すのはここ1か所です。「ない」ときの扱いも、ここで決めてしまえます。
+
+一覧の1件ずつに同じ処理をするなら、この変換を関数(\`toUser(api)\`)にして \`map\` に渡します。
 
 ! キーが変数に入っているときは、点ではなくカギカッコです。
 
@@ -710,6 +805,28 @@ console.log(nums.toSorted((a, b) => a - b));
 1. 60点以上だけを取り出す
 2. 全部に5点を足す
 3. 合計を出す
+
+## 実務ではここまで見る
+メソッドをつなぐときに、レビューで見られる点です。
+- \`filter\` を先に、\`map\` を後に。むだな変換が減る
+- \`find\` は見つからないと undefined。次の行で使う前に確かめる
+- \`reduce\` で何でも書かない。読みにくければ \`for...of\` でよい
+- \`reduce\` の初めの値を忘れない。空の配列でエラーになる
+
+\`\`\`
+const orders = [
+  { item: "豆", yen: 900, paid: true },
+  { item: "茶", yen: 700, paid: false },
+  { item: "菓子", yen: 300, paid: true },
+];
+const paid = orders.filter(o => o.paid);
+const total = paid.reduce((sum, o) => sum + o.yen, 0);
+console.log(paid.length, total);
+=> 2 1200
+\`\`\`
+途中の結果に名前(\`paid\`)をつけると、つなげて1行にするより読みやすく、確かめやすくなります。
+
+\`some\`(1つでもあるか)と \`every\`(全部か)も、よく使います。空の配列の \`every\` は true になる点に注意します。
 
 ! \`{ }\` で囲んだら return が必要です。\`a => { a + 1 }\` は undefined になります。
 
@@ -836,6 +953,22 @@ console.log(pet.years);
 2. 自分の名前と年齢を、テンプレートリテラルで1つの文にする
 3. 2つの配列を \`[...a, ...b]\` でつなげる
 
+## 実務ではここまで見る
+新しい書き方は、短くするためではなく、**意図を伝えるため**に使います。
+\`\`\`
+const user = { id: 1, name: "はる", password: "x" };
+const { password, ...safe } = user;
+console.log(safe);
+const patch = { name: "なつ" };
+console.log({ ...safe, ...patch });
+=> { id: 1, name: 'はる' }
+=> { id: 1, name: 'なつ' }
+\`\`\`
+~ const { password, ...safe } = user; :: password を取り出し、残り全部を safe に入れる。見せたくない項目を外す定番の形
+~ { ...safe, ...patch } :: 後ろの値が勝つ。「一部だけ変える」に使う
+
+順番を逆にすると、変更が元の値で上書きされてしまいます。「初めの設定に、使う人の設定を重ねる」なら \`{ ...defaults, ...settings }\` です。ただし、settings の値が undefined でも上書きされます。
+
 ! オブジェクトを返すアロー関数は、\`() => ({ a: 1 })\` と丸カッコで包みます。
 
 ? \`{ ...pet, years: 5 }\` はどんなオブジェクト?
@@ -930,6 +1063,26 @@ for (const text of news) {
 1. \`<ul id="news"></ul>\` を置いて、上の例を動かす
 2. 配列に1つ足して、画面に増えるのを見る
 3. 1つ目の \`<li>\` だけを \`remove()\` で消す
+
+## 実務ではここまで見る
+画面を作り直すときの、実務での注意です。
+- 一覧を毎回全部作り直すと、**入力中の文字、フォーカス、スクロールの位置**が消える
+- 1000件を1つずつ足すより、まとめて一度に入れる
+- 使う人が書いた文字は \`textContent\`。\`innerHTML\` には入れない
+
+\`\`\`
+const items = todos.map((t) => {
+  const li = document.createElement("li");
+  li.textContent = t.title;
+  return li;
+});
+list.replaceChildren(...items);
+\`\`\`
+~ replaceChildren( … ) :: 中身を全部入れかえる。消す → 足すを一度にできる
+
+この「どこが変わったかを考えて、最小限だけ直す」のが大変なので、Reactのような道具が生まれました。
+
+要素が見つからないと \`querySelector\` は null を返します。\`null\` のまま使って止まるのは、よくある不具合です。**id のつづり**と、**scriptが動く時に要素があるか**を確かめます。
 
 ! 見つからないとき、querySelector は \`null\` を返します。その後で \`.textContent\` を使うとエラーになります。打ちまちがいや、\`.\` のつけ忘れを確かめます。
 
@@ -1031,6 +1184,21 @@ menuButton.addEventListener("click", () => {
 2. 「−1」と「0に戻す」のボタンも足す
 3. 入力欄に打った文字が、すぐ下に出るようにする
 
+## 実務ではここまで見る
+仕事の画面では、マウスを使わない人のことも考えます。
+- 押せるものは \`<button>\`。\`<div>\` に click をつけても、キーボードでは押せない
+- 開くメニューには \`aria-expanded\` をつけ、開閉に合わせて変える
+- Escape で閉じ、閉じたら元のボタンにフォーカスを戻す
+
+\`\`\`
+button.addEventListener("click", () => {
+  const open = menu.hidden;
+  menu.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+});
+\`\`\`
+同じ処理を何度も登録しないことも大切です。描き直すたびに \`addEventListener\` を呼ぶと、1回押しただけで2回、3回と動きます。「押すと2つ増える」と言われたら、まずこれを疑います。
+
 ! ページを開いただけで処理が動いてしまうときは、\`like()\` とカッコをつけていないかを確かめます。
 
 ? 押すたびに \`dark\` クラスが付いたり外れたりするボタンにするには、クリックで何を呼ぶ?
@@ -1116,6 +1284,23 @@ list.addEventListener("click", (event) => {
 1. \`<li>\` ごとに「削除」のあるリストを作る
 2. 委譲で、押した行だけを消す
 3. JavaScriptで1行足して、そのボタンも動くか確かめる
+
+## 実務ではここまで見る
+委譲には、**あとから足した行でも動く**、登録が1回で済む、という利点があります。実務では、押された場所を必ず確かめます。
+\`\`\`
+list.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const id = Number(btn.closest("li").dataset.id);
+  if (btn.dataset.action === "delete") remove(id);
+  if (btn.dataset.action === "edit") edit(id);
+});
+\`\`\`
+~ closest("[data-action]") :: ボタンの中のアイコンを押しても、ボタンまでさかのぼる
+~ if (!btn) return; :: 余白が押されたときは、何もしない
+~ Number( … dataset.id) :: data- の値は文字。数のidと比べるなら、数にする
+
+\`===\` で比べているのに見つからないときは、**文字の "3" と数の 3** を比べていないかを見ます。
 
 ! \`if (!btn) return;\` を忘れると、すき間を押したときに null をさわってエラーになります。
 
@@ -1225,6 +1410,24 @@ console.log(check("はな", "20") === "");
 2. 空のまま送ると、欄の下に理由が出るようにする
 3. 空白だけを入れて送り、ちゃんと止まるか試す
 
+## 実務ではここまで見る
+入力チェックは、「止める」ためではなく「**直せるように助ける**」ためのものです。
+- 打っている途中には叱らない。離れたとき(\`blur\`)か、送るときに出す
+- 直したら、すぐに消す
+- 送ったら、最初のまちがいの欄へフォーカスを移す
+- 何がだめかだけでなく、どう直すかを書く(「8文字以上にしてください」)
+- 失敗しても、入力を消さない
+
+\`\`\`
+input.setAttribute("aria-invalid", "true");
+input.setAttribute("aria-describedby", "email-error");
+input.focus();
+\`\`\`
+~ aria-invalid :: この欄がまちがっている、と読み上げに伝える
+~ aria-describedby :: エラーの文と欄を結びつける
+
+全角の数字、前後の空白、コピーした改行など、**直してあげられるものは、こちらで直します**。そして、画面のチェックは飛ばせるので、サーバーでも必ず同じ確認をします。
+
 ! エラーは alert より、その欄の近くに文字で出すほうが、直す場所がわかりやすくなります。
 
 ? 送信すると一瞬 console に文字が出て、すぐ消えます。なぜ?
@@ -1328,6 +1531,23 @@ const [user, news] = await Promise.all([getUser(), getNews()]);
 2. cook に「3分待つ」「スープを入れる」の段階を足す
 3. \`await\` を1つ消して、順番がどう変わるか見る
 
+## 実務ではここまで見る
+レビューで必ず見られる、\`await\` の落とし穴です。
+- **付け忘れ**:\`if (isAdmin())\` は、async 関数なら Promise が返るので、いつも true。権限の確認が素通りする
+- **順番待ち**:関係のない2つを続けて await していないか
+- **受け止める人がいない**:だれも待たない Promise の失敗は、気づかれない
+
+\`\`\`
+async function isAdmin() { return false; }
+if (isAdmin()) console.log("管理画面を開く");
+isAdmin().then(v => console.log("本当の答え:", v));
+=> 管理画面を開く
+=> 本当の答え: false
+\`\`\`
+\`Promise { … }\` がログに出たら、await の付け忘れです。
+
+\`try { return save(); } catch\` と、**await なしで返す**と、中で起きた失敗を、この catch では受け止められません。\`return await save();\` とします。
+
 ! \`await\` を忘れると、結果ではなく引換券が入ります。表示すると \`Promise { <pending> }\` と出るのが目印です。
 
 ? 上の例で、最後の「テレビを見る」を料理のあとにしたいときは?
@@ -1414,6 +1634,31 @@ await fetch("/api/todos", {
 1. \`<ul id="users"></ul>\` を置いて、上の一覧を動かす
 2. \`user.name\` を \`user.email\` に変える
 3. URLの \`users\` を \`userz\` に変え、\`res.status\` の番号を見る
+
+## 実務ではここまで見る
+仕事では、\`fetch\` をあちこちに直接書かず、**1つの関数に包みます**。
+\`\`\`
+async function api(path, options = {}) {
+  const res = await fetch(\`/api\${path}\`, {
+    signal: AbortSignal.timeout(8000),
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  const body = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    throw Object.assign(new Error(body?.message ?? "通信に失敗しました"), { status: res.status });
+  }
+  return body;
+}
+\`\`\`
+~ AbortSignal.timeout(8000) :: 8秒で時間切れにする
+~ res.status === 204 :: 中身のない返事。json() を呼ぶと失敗する
+~ .catch(() => null) :: エラーのページなど、JSONでない返事でも止まらない
+~ { status: res.status } :: 番号をつけて投げる。画面側で 401 や 404 を見分けられる
+
+これで、時間切れ、失敗の確認、ログインの切れたときの扱いが、1か所にまとまります。
+
+URLに入れる値は \`encodeURIComponent(値)\` で包みます。\`&\` や \`/\` を含む言葉で、壊れないようにするためです。
 
 ! 画面に「undefined」が並ぶときは、失敗の返事をそのまま使っていることがあります。\`res.ok\` の確認を足しましょう。
 
@@ -1525,6 +1770,30 @@ HTMLは、こうなっているとします。
 2. URLをまちがえて、失敗の文が出るか確かめる
 3. \`finally\` を消して、失敗したときの違いを見る
 
+## 実務ではここまで見る
+読み込みの状態は、\`loading\` と \`error\` を別々の true / false にせず、**1つにまとめる**とまちがいが減ります。
+\`\`\`
+let state = { status: "loading" };
+const view = s => ({
+  loading: () => "読み込み中…",
+  error: () => \`\${s.message}(もう一度)\`,
+  success: () => (s.items.length ? s.items.join("、") : "まだありません"),
+}[s.status]());
+console.log(view(state));
+state = { status: "success", items: [] };
+console.log(view(state));
+state = { status: "error", message: "通信できません" };
+console.log(view(state));
+=> 読み込み中…
+=> まだありません
+=> 通信できません(もう一度)
+\`\`\`
+「読み込み中なのに、エラーも出ている」といった、ありえない画面を作れなくなります。
+
+- 一瞬で終わる読み込みに、表示を出すとちらつく。0.3秒ほど待ってから出す方法もある
+- 失敗には、必ず「もう一度」の手段をつける
+- \`catch\` の中身を空にしない。せめて記録する
+
 ! try の最後に「消す」を書くと、失敗したときに通らず、「読み込み中」が残り続けます。
 
 ? 「消す」を try と catch の両方に書いてもよさそうです。finally のほうがよいのはなぜ?
@@ -1611,6 +1880,22 @@ import { yen as formatYen } from "./price.js";
 1. VS Code の Live Server か Vite で開く準備をする
 2. \`price.js\` と \`main.js\` を作り、例を動かす
 3. \`export\` を1つ消して、出たエラーを読む
+
+## 実務ではここまで見る
+ファイルの分け方で、直しやすさが決まります。
+- **変わる理由が同じもの**を、同じファイルに(「予約」に関するものをまとめる)
+- 読み込みは一方向に。AがBを、BがAを読み込む形(循環)は、\`undefined\` になる不具合の元
+- \`utils.js\` に何でも入れない。\`date.js\`、\`price.js\` のように、中身がわかる名前にする
+- 読み込んだだけで何かが動くファイルを、なるべく作らない。テストが難しくなる
+
+最初に出す必要のないものは、使うときに読み込めます。
+\`\`\`
+button.addEventListener("click", async () => {
+  const { drawChart } = await import("./chart.js");
+  drawChart(data);
+});
+\`\`\`
+~ await import( … ) :: 押されたときに初めて取りに行く。最初の表示が軽くなる
 
 ! HTMLファイルをダブルクリックで開くと、モジュールは安全上の理由で読み込めないことが多いです。Viteなどの開発サーバーで開きます。
 
@@ -1712,6 +1997,28 @@ Number(localStorage.getItem("count"));  // 5(数)
 2. Application タブで、しまわれた中身を見る
 3. 中身を消して、もう一度開く。エラーにならないか確かめる
 
+## 実務ではここまで見る
+保存したデータは、**前の版のアプリが書いたもの**かもしれません。読むときに、壊れていないかを確かめます。
+\`\`\`
+function load() {
+  try {
+    const data = JSON.parse(localStorage.getItem("todos-v2"));
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+\`\`\`
+~ "todos-v2" :: 形を変えたら、名前も変えるか、古い形から直す処理を書く
+~ Array.isArray(data) :: 思った形でなければ、空から始める
+
+- いっぱいになると、\`setItem\` は**エラーになる**(5MBほどが目安)
+- プライベートモードや設定で、使えないことがある
+- 別のタブで変えると \`storage\` イベントで気づける
+- **ログインのトークンや個人情報を入れない**。ページで動くJavaScriptなら、だれでも読めるため
+
+消えると困るものは、サーバーに置きます。
+
 ! パスワードなど、秘密のものは入れません。そのページのJavaScriptなら、だれでも読めてしまいます。
 
 ? 別のスマホで同じサイトを開くと、保存した内容は出てくる?
@@ -1806,6 +2113,27 @@ function visibleItems() {                // 計算で出す
 1. 買い物リストを、この形で作る(追加だけ)
 2. 件数の表示を足す
 3. 削除を足す。件数が自動で合うことを確かめる
+
+## 実務ではここまで見る
+この考え方が、Reactを使う準備になります。大切なのは、**流れを一方向にする**ことです。
+\`\`\`
+操作 → 状態を変える → render() で画面を描く
+\`\`\`
+- イベントの中で、画面を直接いじらない。状態を変えて \`render()\` を呼ぶだけ
+- 計算できるもの(合計、件数、しぼった結果)は、状態に入れない
+- 状態を変える関数を1か所に集めると、「どこで変わった?」を追える
+
+\`\`\`
+let state = { items: [{ yen: 300, done: true }, { yen: 200, done: false }], filter: "all" };
+const visible = s => s.items.filter(i => s.filter === "all" || !i.done);
+const total = s => visible(s).reduce((sum, i) => sum + i.yen, 0);
+console.log(total(state));
+state = { ...state, filter: "todo" };
+console.log(total(state));
+=> 500
+=> 200
+\`\`\`
+条件を1つ変えただけで、一覧も合計もそろって変わります。直し忘れが起きません。
 
 ! 画面の文字を読み取ってデータの代わりにするのも、食い違いのもとです。いつも状態のほうを見ます。
 
@@ -1907,6 +2235,27 @@ const FREE_SHIPPING = 5000;
 1. これまでに書いたコードから、一番長い関数を選ぶ
 2. していることを、日本語で箇条書きにする
 3. その1つを、別の関数に出して、同じように動くか確かめる
+
+## 実務ではここまで見る
+「小さく分ける」にも、よい分け方と、よくない分け方があります。
+- 分けた関数を、**中を読まずに名前だけで使えるか**
+- 1か所からしか呼ばない3行を、むりに分けない
+- 「たまたま似ている」だけのものを、1つにまとめない
+
+まとめすぎの例です。
+\`\`\`
+function show(item, isCart, isOrder, withTax, compact) { … }
+\`\`\`
+引数の true / false が増えてきたら、別々の関数に戻す合図です。
+
+実務で役立つ分け方は、「**計算**」と「**外への働きかけ**」です。
+\`\`\`
+const calcFee = total => (total >= 5000 ? 0 : 500);
+const showFee = (fee, print) => print(fee === 0 ? "送料無料" : \`送料 \${fee}円\`);
+showFee(calcFee(6000), console.log);
+=> 送料無料
+\`\`\`
+\`calcFee\` は画面がなくてもテストできます。大事な決まりを、こちら側に集めます。
 
 ! 1回しか出てこないものまで、無理にまとめる必要はありません。同じ形が3回出てきたら考える、くらいで十分です。
 

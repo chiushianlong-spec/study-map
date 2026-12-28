@@ -94,6 +94,28 @@ function Shop({ name, open }: ShopProps) { … }
 2. \`Shop\` に「定休日」を足して渡す
 3. 名前を小文字の \`shop\` にすると、どうなるか見る
 
+## 実務ではここまで見る
+部品の props は、**使う人への説明書**です。
+- 数を少なく。10個を超えたら、分けられないかを考える
+- \`isRed\` \`isBig\` \`isGhost\` を並べず、\`variant="danger"\` のように1つで選ばせる
+- 中身を自由にしたいなら、\`children\` で受け取る
+- 受け取った props を書きかえない
+
+\`\`\`
+type ButtonProps = {
+  variant?: "primary" | "danger";
+  children: React.ReactNode;
+} & React.ComponentProps<"button">;
+
+function Button({ variant = "primary", ...rest }: ButtonProps) {
+  return <button type="button" className={\`btn \${variant}\`} {...rest} />;
+}
+\`\`\`
+~ React.ComponentProps<"button"> :: 普通の button が持つもの(onClick、disabled など)を全部受け取れる
+~ {...rest} :: children も含めて、残りをそのまま渡す
+
+部品を別の部品の**中で定義しない**ことも大切です。描くたびに新しい部品と見なされ、入力中の文字が消えます。
+
 ! 受け取った props は、部品の中で書きかえません。親から借りたものだと考えます。
 
 ? 上の \`<Price />\` は、画面に何と出る?
@@ -201,6 +223,22 @@ function Todo() {
 2. 上の Todo を打って、件数が増えるのを見る
 3. \`setItems\` を \`items.push(text)\` に変えて、動かないことを確かめる
 
+## 実務ではここまで見る
+仕事でつまずきやすい点です。
+\`\`\`
+setCount(count + 1);
+setCount(count + 1);        // 2回呼んでも、1しか増えない
+setCount(c => c + 1);
+setCount(c => c + 1);        // 2増える
+\`\`\`
+前の値から作るときは、\`c => c + 1\` の形にします。待ったあと(\`await\` の後ろ)で使うときも同じです。
+
+- state を直接変えない:\`user.name = "x"; setUser(user)\` は、同じ実物なので画面が変わらない
+- 描いている途中で \`setX\` を呼ばない:無限に描き直しになる
+- いつも一緒に変わる値は、1つにまとめる
+
+連打を防ぐときは、\`disabled\` に加えて、処理の最初でも「送信中なら何もしない」と確かめます。
+
 ! \`tags.push(…)\` のあとに \`setTags(tags)\` としても、同じ配列なので画面は変わりません。
 
 ? \`setOn(true)\` のすぐ次の行で \`console.log(on)\` とすると、何が出る?
@@ -296,6 +334,19 @@ Warning: Each child in a list should have a unique "key" prop.
 1. Todo の項目を \`{ id: crypto.randomUUID(), title: text }\` の形にする
 2. 一覧を出し、削除ボタンをつける
 3. 完了のチェックを足す(ヒント:map で、押されたものだけ \`{ ...t, done: !t.done }\` にする)
+
+## 実務ではここまで見る
+\`key\` に配列の番号(index)を使うと、**並べ替えや途中の削除**で、入力中の文字やチェックが別の行に移ります。
+\`\`\`
+{items.map((item, i) => <Row key={i} item={item} />)}       // 動く一覧では危ない
+{items.map((item) => <Row key={item.id} item={item} />)}    // よい
+\`\`\`
+- DBの id を使う。なければ、**作ったときに1回だけ** \`crypto.randomUUID()\` でつける
+- 描くたびに \`Math.random()\` を key にすると、毎回作り直しになり、遅く、入力も消える
+
+一覧の処理は、しぼる → 並べる → \`map\` の順に、JSXの外で済ませます。JSXの中に長い計算を書くと、読めなくなります。
+
+1000件を超えるなら、ページに分けるか、見えている分だけを描きます。
 
 ! 番号を key にした一覧で途中の項目を消すと、入力中の文字がとなりの欄にずれることがあります。
 
@@ -393,6 +444,22 @@ const total = price * count;   // これだけでよい
 2. ページが開いたら、入力欄にカーソルが入るようにする(\`inputRef.current.focus()\`)
 3. 見張りのリストを \`[]\`、\`[count]\`、なし、と変えて \`console.log\` の回数を比べる
 
+## 実務ではここまで見る
+\`useEffect\` を書く前に、「**外の世界とつなぐものか?**」と聞きます。計算なら描くときに、操作の結果ならイベントの中で行います。くわしくは「useEffect を減らす」で扱います。
+
+\`useRef\` は、「変わっても描き直さなくてよいもの」を持ちます。
+- タイマーの番号
+- 前回の値
+- 入力欄にフォーカスを移すための、要素そのもの
+
+\`\`\`
+const inputRef = useRef<HTMLInputElement>(null);
+function onError() { inputRef.current?.focus(); }
+\`\`\`
+画面に出す値を ref に入れてはいけません。変わっても、画面が変わらないからです。
+
+依存の配列の警告は、消すのではなく、作りを直す合図と考えます。
+
 ! useEffect の中で state を変え、その state を見張ると、終わらない繰り返しになります。
 
 ? 検索の文字 \`word\` が変わるたびに、データを取り直すには?
@@ -486,6 +553,26 @@ React は、フックを**呼ばれた順番**で見分けています。表示�
 ## やってみよう
 1. \`useSwitch\` を作り、2つのメニューで使う。別々に動くことを確かめる
 2. \`useSaved\` を写して、Todo を保存できるようにする
+
+## 実務ではここまで見る
+カスタムフックに出すと、**部品は見た目、フックはやり方**と、役割が分かれます。
+\`\`\`
+function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+const word = useDebounced(q);     // 打つのが止まってから変わる
+\`\`\`
+~ return () => clearTimeout(t); :: 次の文字が来たら、前の予約を片付ける
+
+- 名前で「何をしてくれるか」がわかるようにする:\`useCart\`、\`useOnline\`
+- \`useMount\` のように、useEffect を包んだだけのものは、かえって中が見えなくなる
+- 2か所で使うか、部品が長くて読めないときに出す
 
 ! 1回しか使わないものを、急いでフックにする必要はありません。同じ形が2、3回出てきてからで十分です。
 
@@ -591,6 +678,22 @@ function Profile() {
 2. 一覧から、1件ずつの画面へ進めるようにする
 3. \`<Link>\` を \`<a href>\` に変えて、画面のちらつきや state の違いを見る
 
+## 実務ではここまで見る
+画面移動での、実務の確認点です。
+- しぼりこみやページ番号は、\`useSearchParams\` でURLに置く
+- ログインの必要な画面は、**見せる前に**確かめる。ただし、本当の守りはAPI側
+- 移動したら、上までスクロールし、ページの題名(\`document.title\`)も変える
+- 書きかけのまま離れるときは、確認を出す
+- 使う画面だけ読み込む(\`lazy\`)と、最初の表示が軽くなる
+
+\`\`\`
+const [params, setParams] = useSearchParams();
+const page = Math.max(1, Number(params.get("page")) || 1);
+\`\`\`
+URLの \`:id\` も、だれでも書きかえられます。数でないとき、ないときの画面を用意します。
+
+公開先で読み直すと404になるときは、「どの道でも index.html を返す」設定が抜けています。
+
 ! \`items.find(i => i.id === id)\` で見つからないときは、数値と文字列を \`===\` で比べていないかを確かめます。
 
 ? \`path="/shop/:area/:id"\` で、\`/shop/tokyo/7\` を開くと?
@@ -686,6 +789,20 @@ Context は**運ぶ道具**です。覚えておくのは、やはり \`useState
 ## やってみよう
 1. 上の \`Page\` を作り、打った文字が Result に出るのを見る
 2. 明るい・暗いを切り替えるボタンを、Context で作る
+
+## 実務ではここまで見る
+Context で困るのは、**値が変わると、使っている部品が全部描き直される**ことです。
+- よく変わるもの(入力中の文字)と、あまり変わらないもの(テーマ、ログインの人)を、同じ Context に入れない
+- \`value={{ user, setUser }}\` は、描くたびに新しいオブジェクトになる。\`useMemo\` で包む
+
+置き場所の考え方です。
+\`\`\`
+サーバーから来たもの → TanStack Query(写しの管理を任せる)
+URLで表せるもの     → URL
+1つの画面の中        → useState / useReducer
+本当に全体で使うもの → Context、Zustand など
+\`\`\`
+全体の状態に残るのは、思ったより少しです。APIの結果を自分で全体の状態に入れると、古くなったときの取り直しまで、自分で作ることになります。
 
 ! 何でも Context に入れると、どこで値が変わったのか追いにくくなり、関係のない部品まで作り直されます。
 
@@ -783,6 +900,27 @@ const { formState: { errors, isSubmitting } } = useForm(…);
 1. 名前(必須)とメール(\`z.email()\`)のフォームを作る
 2. 空のまま送り、エラーの文が出るのを見る
 3. 「パスワードは8文字以上」を足す
+
+## 実務ではここまで見る
+仕事のフォームでは、送ったあとの動きまで作ります。
+\`\`\`
+const onSubmit = async (data) => {
+  try {
+    await api.post("/users", data);
+    reset();
+  } catch (e) {
+    if (e.status === 409) setError("email", { message: "このメールは登録済みです" });
+    else setError("root", { message: "保存できませんでした。もう一度お試しください" });
+  }
+};
+\`\`\`
+~ setError("email", …) :: サーバーが見つけたまちがいを、その欄のそばに出す
+~ "root" :: 特定の欄ではない、全体の失敗
+
+- Zod の決まりは、画面とサーバーで**同じものを使う**と、ずれない
+- \`<label>\` を必ずつける。\`placeholder\` は代わりにならない
+- 送信中は \`isSubmitting\` でボタンを止める
+- 失敗しても入力は残す
 
 ! \`<input register="title">\` ではなく、\`{...register("title")}\` です。スプレッドを忘れると、つながりません。
 
@@ -888,6 +1026,27 @@ const add = useMutation({
 2. 画面を移動して戻り、すぐ出ることを確かめる
 3. URLをまちがえて、エラーの表示を見る(何度かやり直してから出ます)
 
+## 実務ではここまで見る
+キーと、作り直しの約束をチームで決めておきます。
+\`\`\`
+const keys = {
+  all: ["books"],
+  list: (f) => ["books", "list", f],
+  detail: (id) => ["books", "detail", id],
+};
+
+useMutation({
+  mutationFn: updateBook,
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+});
+\`\`\`
+~ ["books", "list", f] :: 条件もキーに入れる。入れ忘れると、条件を変えても前の結果が出る
+~ keys.all :: 前の部分が同じキーを、まとめて古くする
+
+- \`staleTime\`(新しいと見なす時間)を、データごとに決める。初めは0なので、画面に戻るたびに取り直す
+- 自動のやり直しは、初めの設定で3回。404 や 401 では止める
+- 取ってきたものを \`useState\` に写さない。写しの写しができて、ずれる
+
 ! fetch は404でもエラーにならないので、queryFn の中で \`res.ok\` を確かめて throw します。そうしないと \`error\` に入りません。
 
 ? 名札を \`["weather"]\` だけにして、city を東京から大阪に変えると?
@@ -978,6 +1137,25 @@ function PrimaryButton({ children }) {
 2. 同じものを Tailwind で作り、書きやすさを比べる
 3. \`md:\` を使って、広い画面だけ横並びにする
 
+## 実務ではここまで見る
+どの書き方でも、仕事で大切なのは**値をそろえる**ことです。
+- 色、余白、文字の大きさは、決めた数種類から選ぶ(4、8、12、16、24…)
+- \`mt-[13px]\` のような半端な値が増えたら、見直す合図
+- 条件で変わるクラスは、\`clsx\` などで組み立てる
+
+\`\`\`
+<button className={clsx("btn", isActive && "btn-active", className)}>
+\`\`\`
+
+Tailwind では、クラス名を**文字のつなぎ合わせで作らない**ようにします。
+\`\`\`
+\`text-\${color}-600\`                           // 見つけてもらえず、色がつかない
+{ red: "text-red-600", blue: "text-blue-600" }[color]   // よい
+\`\`\`
+使っているクラスを、書いてある文字から探す仕組みだからです。
+
+キーボードで選んだときの枠(\`focus-visible\`)を消さない、文字と背景の差を十分にとる、も必ず見られます。
+
 ! \`md:\` は「md のときだけ」ではなく「md **以上**」です。lg の画面でも効きます。
 
 ? \`<div class="grid-cols-1 md:grid-cols-3 grid">\` は、スマホで何列?
@@ -1055,6 +1233,24 @@ HTMLの \`<dialog>\` を使うと、この多くをブラウザがしてくれ�
 ## やってみよう
 1. \`<dialog>\` と \`showModal()\` で、確認の小窓を作る
 2. shadcn/ui のサイトで Dialog を見て、自分のものとの違いを探す
+
+## 実務ではここまで見る
+仕事では、ライブラリの部品を**直接あちこちで使わず**、自分たちの部品で1枚包むことがよくあります。
+\`\`\`
+// components/ui/Button.tsx
+import MuiButton from "@mui/material/Button";
+export function Button(props) {
+  return <MuiButton variant="contained" disableElevation {...props} />;
+}
+\`\`\`
+見た目をそろえられ、別のライブラリに替えるときも、直す場所が少なくなります。
+
+自分で作ると難しい部品は、任せるほうが安全です。
+- ダイアログ(フォーカスを閉じこめる、Escapeで閉じる)
+- 候補の出る入力欄
+- 日付を選ぶカレンダー
+
+ボタンや枠だけのために大きなものを入れるなら、重さも確かめます。決めた理由をREADMEに残すと、面接でも話せます。
 
 ! 1つのアプリに、いくつものUIライブラリを混ぜると、見た目がそろわず、重くもなります。
 

@@ -2,8 +2,8 @@
 // ふだんは新しいものを取りに行き、3秒待っても来なければ取っておいたものを使う。
 const CACHE = 'study-map', FONTS = 'study-map-fonts';
 const FILES = ['./', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
-  ...['roadmap', 'quiz-html', 'quiz-js', 'quiz-tools', 'quiz-ts', 'quiz-react', 'quiz-next', 'quiz-web', 'quiz-api', 'quiz-db', 'quiz-sec', 'quiz-ops',
-    'words', ...['start','html','js','tools','ts','react','next','web','api','db','sec','ops','career'].map(n => 'lesson-' + n)].map(f => `data/${f}.js`)];
+  ...['roadmap', 'quiz-html', 'quiz-js', 'quiz-tools', 'quiz-ts', 'quiz-react', 'quiz-next', 'quiz-web', 'quiz-api', 'quiz-db', 'quiz-sec', 'quiz-ops', ...['new','js','tools','ts','react','next','web','api','db','sec','ops'].map(n => 'quiz2-' + n),
+    'words', ...['start','html','js','tools','ts','react','next','web','api','db','sec','ops','career','more'].map(n => 'lesson-' + n)].map(f => `data/${f}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));

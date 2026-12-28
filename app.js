@@ -13,8 +13,8 @@ for (const area of ROADMAP) for (const [id, name, span, goal, units] of area.pha
     u.topics.forEach(t => TOPIC[t.id] = t); UN[uid] = u; UNITS.push(u); return u;
   })};
 }
-for (const list of Object.values(QUIZ)) for (const x of list) Q[x.id] = x;
-const qsOf = u => u.topics.flatMap(t => QUIZ[t.id] || []);
+for (const list of [...Object.values(QUIZ), ...Object.values(PRO)]) for (const x of list) Q[x.id] = x;
+const qsOf = u => u.topics.flatMap(t => QUIZ[t.id] || []), proOf = u => u.topics.flatMap(t => PRO[t.id] || []);
 
 // ---- 記録(単元ごとに1つ、学習記録は1件ごとに1つ) ----
 let docs = {}, col = null, ready = false, local = false;
@@ -52,6 +52,8 @@ const noTest = u => /^(f0|f7|b9|b1-4)/.test(u.id);
 const LABEL = {ok: '理解できている', hint: 'あと少し', miss: '要復習', part: 'テスト途中', none: 'テストはまだ', noquiz: 'テストは準備中'};
 const CLS = {part: 'none', noquiz: 'none'};
 const stat = ts => ({n: ts.length, learned: ts.filter(t => learn(t) === 2).length, ok: ts.filter(t => state(t) === 'ok').length, quiz: ts.filter(t => QUIZ[t.id]).length});
+// 実務テスト: 自力で全問正解した項目だけを数える
+const proOk = t => !!PRO[t.id] && PRO[t.id].every(q => res(q) === 'ok');
 const topicsOf = p => p.units.flatMap(u => u.topics);
 const cleared = p => { const s = stat(topicsOf(p)); return s.quiz ? s.ok === s.quiz : s.learned === s.n; };
 const started = p => topicsOf(p).some(t => learn(t) || !['none', 'noquiz'].includes(state(t)));
@@ -77,7 +79,13 @@ function isle(area) {
 function nextStep() {
   // 「はじめの一歩」は、まだほかの単元に手をつけていない人にだけ案内する
   const fresh = !UNITS.some(u => !u.id.startsWith('f0') && u.topics.some(t => learn(t) || (QUIZ[t.id] || []).some(res)));
-  const t = Object.values(TOPIC).find(t => fresh && t.id.startsWith('f0') ? !learn(t) : ['none', 'part'].includes(state(t)));
+  // フェーズごとに、基礎(レッスンと確認テスト)→ 実務テスト の順で案内する
+  let t;
+  for (const p of Object.values(PH)) {
+    if (t = topicsOf(p).find(t => fresh && t.id.startsWith('f0') ? !learn(t) : ['none', 'part'].includes(state(t)))) break;
+    const u = p.units.find(u => proOf(u).some(q => !res(q)));
+    if (u) return {phase: p.id, href: '#' + u.id, title: u.name + 'の実務テスト', go: 'この単元を開く'};
+  }
   if (!t) return null;
   const read = LESSON[t.id] && ['none', 'noquiz'].includes(state(t)) && learn(t) < 2;
   return {t, phase: UN[t.unit].phase, read, href: '#' + (read ? t.id : t.unit), title: read ? t.name : UN[t.unit].name + 'の確認テスト', go: read ? 'レッスンを読む' : 'この単元を開く'};
@@ -88,36 +96,40 @@ function viewMap() {
   const cur = openPhase || nx?.phase || 'f7';
   app.innerHTML = `<div class="hero" style="background:var(--sea)"><div class="w"><div class="top"><div>
    <h1 tabindex="-1">フルスタック学習地図</h1>
-   <div class="fig"><div><b>${all.ok}<small> / ${all.quiz}</small></b><span>テストで理解を確認できた項目</span></div><div><b>${all.learned}<small> / ${all.n}</small></b><span>学んだ項目</span></div></div></div>
+   <div class="fig"><div><b>${all.ok}<small> / ${all.quiz}</small></b><span>テストで理解を確認できた項目</span></div><div><b>${Object.values(TOPIC).filter(proOk).length}<small> / ${Object.keys(PRO).length}</small></b><span>実務テストまで確認できた項目</span></div><div><b>${all.learned}<small> / ${all.n}</small></b><span>学んだ項目</span></div></div></div>
    <div class="next"><p class="sub">次にやること</p>${nx
      ? `<h2>${esc(nx.title)}</h2><a class="btn go" href="${nx.href}">${nx.go}</a>`
      : rv ? `<h2>まちがえた${rv}問の復習</h2><a class="btn go" href="#review">復習を開く</a>` : `<h2>今あるテストは全部クリアです</h2><a class="btn go" href="#f7">作品づくりへ進む</a>`}</div></div>
    <div class="isles">${ROADMAP.map(isle).join('')}</div>
    <div class="key"><span><i class="d"></i>クリア</span><span><i></i>学習中</span><span><i class="n"></i>これから</span></div></div></div>
   <main class="w">${ROADMAP.map(a => `<section class="area"><h2>${a.name}</h2>${a.phases.map(([id], i) => {
-    const p = PH[id], s = stat(topicsOf(p));
+    const p = PH[id], s = stat(topicsOf(p)), pro = topicsOf(p).filter(t => PRO[t.id]);
     return `<details id="p-${id}" ${id === cur ? 'open' : ''}><summary><span class="num ${cleared(p) ? 'd' : started(p) ? 'p' : ''}">${i + 1}</span><span><h3>${esc(p.name)}</h3><span class="sub">目安 ${p.span}${s.quiz ? '・テストあり' : ''}</span></span>
-     <span class="m"><span class="bar" style="display:block"><i style="width:${s.learned / s.n * 100}%"></i><i style="width:${s.ok / s.n * 100}%"></i></span><span class="sub">学んだ ${s.learned}/${s.n}${s.quiz ? `・理解 ${s.ok}` : ''}</span></span></summary>
+     <span class="m"><span class="bar" style="display:block"><i style="width:${s.learned / s.n * 100}%"></i><i style="width:${s.ok / s.n * 100}%"></i></span><span class="sub">学んだ ${s.learned}/${s.n}${s.quiz ? `・理解 ${s.ok}` : ''}${pro.length ? `・実務 ${pro.filter(proOk).length}` : ''}</span></span></summary>
      <div class="units"><p class="sub">目標:${esc(p.goal)}</p>${p.units.map(u => { const v = stat(u.topics);
        return `<a class="unit" href="#${u.id}"><span>${esc(u.name)}</span><span>${v.quiz ? `理解 ${v.ok}/${v.quiz}` : `学んだ ${v.learned}/${v.n}`}</span></a>`; }).join('')}</div></details>`; }).join('')}</section>`).join('')}
-   <p class="sub">レッスンは全${Object.keys(LESSON).length}項目、確認テストは全${Object.keys(Q).length}問です。「はじめの一歩」・言語選び・就職準備は、できたら印をつける形です。</p></main>`;
+   <p class="sub">レッスンは全${Object.keys(LESSON).length}項目、確認テストは全${Object.values(QUIZ).flat().length}問、実務テストは全${Object.values(PRO).flat().length}問(うち自分でコードを書く問題${Object.values(PRO).flat().filter(q => q.tests).length}問)です。「はじめの一歩」・言語選び・就職準備は、できたら印をつける形です。</p></main>`;
 }
 
 // ---- 単元 ----
 function viewUnit(u) {
-  const qs = qsOf(u), first = u.topics.find(t => LESSON[t.id] && learn(t) < 2 && ['none', 'noquiz'].includes(state(t))), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
+  const qs = qsOf(u), first = u.topics.find(t => LESSON[t.id] && learn(t) < 2 && ['none', 'noquiz'].includes(state(t))), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q))), ps = proOf(u), pl = ps.filter(q => !res(q)), pw = ps.filter(q => ['hint', 'miss'].includes(res(q)));
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><a class="back" href="#${u.phase}">← ${esc(PH[u.phase].name)}</a><h1 tabindex="-1">${esc(u.name)}</h1>
   <p class="sub" style="margin:10px 0 20px">${noTest(u) ? 'レッスンを読み、実際にやってみて、できたら印をつける単元です。' : 'レッスンを読んでから、テストで本当にわかっているか確かめます。'}</p>
   ${u.topics.map(t => { const s = state(t);
-    return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span>${LESSON[t.id] ? `<br><a class="read" href="#${t.id}" aria-label="${esc(t.name)}のレッスンを読む">レッスンを読む</a>` : ''}</div>
+    return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span>${PRO[t.id] ? `<span class="sub">・実務 ${PRO[t.id].filter(q => res(q) === 'ok').length}/${PRO[t.id].length}</span>` : ''}${LESSON[t.id] ? `<br><a class="read" href="#${t.id}" aria-label="${esc(t.name)}のレッスンを読む">レッスンを読む</a>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(t.name)}の学習状況">${['まだ', '学習中', '学んだ'].map((l, i) => `<button data-learn="${t.id}" data-v="${i}" aria-pressed="${learn(t) === i}" ${ready ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`; }).join('')}
   <div class="acts">${!qs.length ? (first ? `<a class="btn go" href="#${first.id}">レッスンを${first === u.topics[0] ? '始める' : '続ける'}</a>` : '') :
     `${first ? `<a class="btn go" href="#${first.id}">レッスンを${first === u.topics[0] ? '始める' : '続ける'}</a>` : ''}
      ${left.length ? `<button ${first ? '' : 'class="go"'} data-start="left" ${ready ? '' : 'disabled'}>${left.length === qs.length ? 'テストを始める' : '続きから'}(${left.length}問)</button>` : ''}
      ${weak.length ? `<button ${left.length || first ? '' : 'class="go"'} data-start="weak">まちがえた問題だけ(${weak.length}問)</button>` : ''}
-     ${left.length < qs.length ? `<button data-start="all">最初からやり直す(${qs.length}問)</button>` : ''}`}</div></main>`;
-  app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start({left, weak, all: qs}[b.dataset.start], '#' + u.id));
+     ${left.length < qs.length ? `<button data-start="all">最初からやり直す(${qs.length}問)</button>` : ''}`}</div>
+  ${ps.length ? `<section class="pro"><h2>実務テスト</h2><p>仕事で出会う場面の問題です。${ps.some(q => q.tests) ? '自分でコードを書いて動かす問題もあります。' : ''}確認テストのあとに解きましょう。</p><div class="acts">
+   ${pl.length ? `<button ${left.length || weak.length ? '' : 'class="go"'} data-start="pl" ${ready ? '' : 'disabled'}>${pl.length === ps.length ? '実務テストを始める' : '続きから'}(${pl.length}問)</button>` : ''}
+   ${pw.length ? `<button data-start="pw">まちがえた実務問題だけ(${pw.length}問)</button>` : ''}
+   ${pl.length < ps.length ? `<button data-start="pa">実務テストをやり直す(${ps.length}問)</button>` : ''}</div></section>` : ''}</main>`;
+  app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => start({left, weak, all: qs, pl, pw, pa: ps}[b.dataset.start], '#' + u.id));
 }
 
 // ---- コードの色分け ----
@@ -252,13 +264,14 @@ function viewLesson(t) {
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><article class="lesson" data-lesson="${t.id}"><a class="back" href="#${u.id}">← ${esc(u.name)}</a>
   <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${wordsOf(t)}${lessonHtml(LESSON[t.id])}
-  <div class="acts">${mustDo(t) ? `<button ${learn(t) === 2 && nx ? '' : 'class="go"'} data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button ${mustDo(t) && learn(t) === 2 ? 'class="go"' : ''} data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
+  <div class="acts">${mustDo(t) ? `<button ${learn(t) === 2 && nx ? '' : 'class="go"'} data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${PRO[t.id] ? `<button data-pro ${ready ? '' : 'disabled'}>実務テスト(${PRO[t.id].length}問)</button>` : ''}${nx ? `<button ${mustDo(t) && learn(t) === 2 ? 'class="go"' : ''} data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
   <p class="sub" style="margin-top:10px" role="status">${mustDo(t) ? learn(t) === 2 ? '「学んだ」の印がついています。' : '「やってみよう」ができたら「できた」を押すと、「学んだ」の印がつきます。読んだだけなら、次へ進んでも大丈夫です。' : 'どちらを押しても、この項目に「学んだ」の印がつきます。'}${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
   const done = () => { if (learn(t) !== 2) patch(t.unit, {learn: {[t.id]: 2}}); };
   // 読んだだけの項目は「学習中」にする
   const did = $('[data-did]');
   if (did) did.onclick = () => { patch(t.unit, {learn: {[t.id]: learn(t) === 2 ? 1 : 2}}); const y = scrollY; viewLesson(t); scrollTo(0, y); $('[data-did]').focus({preventScroll: true}); };
   const a = $('[data-test]'), b = $('[data-nextread]');
+  const c = $('[data-pro]'); if (c) c.onclick = () => start(PRO[t.id], '#' + t.id);
   if (a) a.onclick = () => { done(); start(QUIZ[t.id], '#' + t.id); };
   if (b) b.onclick = () => { if (!mustDo(t)) done(); else if (!learn(t)) patch(t.unit, {learn: {[t.id]: 1}}); location.hash = nx.id; };
 }
@@ -267,7 +280,7 @@ function viewLesson(t) {
 let S = null;
 const shuffle = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Math.random() * i-- | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function start(qs, back) { S = {ids: qs.map(q => q.id), i: 0, back, out: {}}; load(); viewQuiz(true); }
-function load() { const q = Q[S.ids[S.i]]; Object.assign(S, {order: q.opts ? shuffle(q.opts.map((_, i) => i)) : null, wrong: [], hint: false, end: '', text: '', last: ''}); }
+function load() { const q = Q[S.ids[S.i]]; Object.assign(S, {order: q.opts ? shuffle(q.opts.map((_, i) => i)) : null, wrong: [], hint: false, end: '', text: q.tests ? drafts()[q.id] ?? q.starter : '', last: '', run: null}); }
 function finish(r) {
   const q = Q[S.ids[S.i]]; S.end = r; S.out[q.id] = r;
   patch(TOPIC[q.t].unit, {res: {[q.id]: {r, d: day()}}});
@@ -284,34 +297,88 @@ function answer() {
   else { S.wrong.push(v); S.hint = true; S.last = `「${v}」ではありません。ヒントを読んで、もう一度考えてみましょう。`; }
   viewQuiz();
 }
+// ---- コードを書く問題: 別の場所(Worker)で動かすので、止まらないコードを書いても画面は固まらない ----
+const DR = 'study-map-code';
+const drafts = () => { try { return JSON.parse(localStorage.getItem(DR)) || {}; } catch { return {}; } };
+const keep = (id, x) => { try { const d = drafts(); if (x === null) delete d[id]; else d[id] = x; localStorage.setItem(DR, JSON.stringify(d)); } catch {} };
+const PRE = `const __L=[],__s=(v,k)=>typeof v==='string'?JSON.stringify(v):typeof v==='function'?'(関数)':typeof v==='bigint'?v+'n':v instanceof Error?v.name+': '+v.message:v instanceof Date?'Date('+(isNaN(v)?'Invalid':v.toISOString())+')':v instanceof Map?'Map{'+[...v].map(([a,b])=>__s(a,k)+' => '+__s(b,k)).join(', ')+'}':v instanceof Set?'Set{'+[...v].map(a=>__s(a,k)).join(', ')+'}':Array.isArray(v)?'['+Array.from(v,a=>__s(a,k)).join(', ')+']':v&&typeof v==='object'?'{ '+(k?Object.keys(v).sort():Object.keys(v)).map(a=>a+': '+__s(v[a],k)).join(', ')+' }':Object.is(v,-0)?'0':String(v);const __p=(...a)=>{if(__L.length<100)__L.push(a.map(v=>typeof v==='string'?v:__s(v)).join(' '))};console.log=console.info=console.warn=console.error=__p;const __R=[],sleep=ms=>new Promise(r=>setTimeout(r,ms)),err=async f=>{try{await f()}catch(e){return e.message}return 'エラーになりませんでした'},__t=async(f,w)=>{try{const a=await f(),b=w();__R.push({ok:__s(a,1)===__s(b,1),got:__s(a),want:__s(b)})}catch(e){__R.push({ok:false,got:'エラー: '+e.message,want:__s(w())})}},__x=e=>postMessage({err:String(e?.name||'Error')+': '+(e?.message??e),line:+(String(e?.stack).match(/:(\\d+):\\d+/)?.[1]||0)-1,logs:__L});onunhandledrejection=e=>{e.preventDefault();__x(e.reason)};(async()=>{'use strict';try{`.replace(/\n/g, '');
+function runCode(q, code) {
+  code = code.replace(/[“”]/g, '"').replace(/[‘’]/g, "'"); // スマホが自動で変える引用符を戻す
+  const n = code.split('\n').length;
+  const src = `${PRE}\n${code}\n;${q.tests.map(([, a, b]) => `await __t(async()=>(${a}),()=>(${b}));`).join('')}postMessage({res:__R,logs:__L})}catch(e){__x(e)}})()`;
+  return new Promise(done => {
+    const url = URL.createObjectURL(new Blob([src], {type: 'text/javascript'})); let w, tm;
+    const end = o => { clearTimeout(tm); w?.terminate(); URL.revokeObjectURL(url); if (o.line < 1 || o.line > n) o.line = 0; done(o); };
+    try { w = new Worker(url); } catch { return end({err: 'この画面ではコードを動かせません。ページを開き直してください。', logs: []}); }
+    tm = setTimeout(() => end({err: '3秒たっても終わりませんでした。繰り返しが止まらない、または await している処理が終わらない書き方になっていないか確かめましょう。', logs: []}), 3000);
+    w.onmessage = e => end(e.data);
+    w.onerror = e => { e.preventDefault(); end({err: String(e.message || 'コードを読み取れませんでした').replace(/^Uncaught /, ''), line: e.lineno - 1, logs: []}); };
+  });
+}
+// よくあるエラーの意味
+const MEAN = [[/is not defined/, 'その名前の変数や関数がありません。つづりと、作った場所を確かめましょう。'], [/is not a function/, '関数ではないものを ( ) で呼んでいます。'], [/undefined \(reading|null \(reading/, 'undefined か null の「中」を見ようとしています。その手前の値を console.log で確かめましょう。'], [/undefined is not an object|null is not an object/, 'undefined か null の「中」を見ようとしています。'], [/Assignment to constant/, 'const の変数に、入れ直そうとしています。'], [/already been declared/, '同じ名前の変数を、2回作っています。'], [/SyntaxError/, '書き方のまちがいです。その行か、1つ前の行のカッコ・引用符・カンマを確かめましょう。'], [/read.only|not extensible/, '変更できないようにしたものを、変えようとしています。']];
+async function runQ() {
+  const q = Q[S.ids[S.i]], mine = S; if (S.busy) return;
+  S.busy = true; const b = $('[data-run]'); b.disabled = true; b.textContent = '動かしています…';
+  const r = await runCode(q, S.text); mine.busy = false;
+  if (S !== mine || Q[S.ids[S.i]] !== q) return;
+  S.run = r;
+  if (!r.err && r.res.every(x => x.ok) && !S.end) { finish(S.hint ? 'hint' : 'ok'); }
+  viewQuiz(); if (!S.end) $('#rr')?.scrollIntoView({block: 'nearest'});
+}
+function runHtml(q, r) {
+  if (!r) return '';
+  const m = r.err && MEAN.find(a => a[0].test(r.err)), n = r.err ? 0 : r.res.filter(x => x.ok).length;
+  return `<div id="rr" class="run">${r.err ? `<div class="fb"><b>${r.line ? `${r.line}行目あたりで止まりました` : '止まりました'}</b>${esc(r.err)}${m ? `<br>${esc(m[1])}` : ''}</div>`
+    : `<h3>${n === r.res.length ? '全部の確認に通りました' : `${r.res.length}個の確認のうち、${n}個に通りました`}</h3><ul>${r.res.map((x, i) => `<li class="${x.ok ? 'o' : 'x'}"><b>${x.ok ? 'OK' : 'ちがう'}</b> ${fmt(q.tests[i][0])}${x.ok ? '' : `<br>期待:<code>${esc(x.want)}</code><br>実際:<code>${esc(x.got)}</code>`}</li>`).join('')}</ul>`}
+  ${r.logs.length ? `<div class="res"><b>console.log の結果</b><pre tabindex="0">${esc(r.logs.join('\n'))}</pre></div>` : ''}</div>`;
+}
+const editor = q => `<label for="ed">あなたのコード</label><textarea id="ed" class="ed" rows="${Math.min(22, Math.max(8, S.text.split('\n').length + 2))}" wrap="off" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${S.end ? 'readonly' : ''}>${esc(S.text)}</textarea>
+  ${S.end ? '' : `<div class="keys" role="group" aria-label="記号を入れる">${['字下げ', '( )', '{ }', '[ ]', '=>', '=', '"', '`', ';', '.', '${ }'].map(k => `<button type="button" data-key="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+  <div class="acts" style="margin-top:10px"><button class="go" data-run>動かして確かめる</button><button data-reset>最初のコードに戻す</button></div>`}
+  <details class="chk"><summary>確認する内容(${q.tests.length}個)</summary><ul>${q.tests.map(t => `<li>${fmt(t[0])}</li>`).join('')}</ul></details>${runHtml(q, S.run)}`;
+function wireEditor(q) {
+  const e = $('#ed'); if (!e || S.end) return;
+  const got = () => { S.text = e.value; keep(q.id, e.value); };
+  const put = (a, back = 0) => { e.focus(); e.setRangeText(a, e.selectionStart, e.selectionEnd, 'end'); e.selectionStart = e.selectionEnd -= back; got(); };
+  e.oninput = got;
+  e.onkeydown = k => { if (k.key === 'Enter' && !k.isComposing && !k.ctrlKey && !k.metaKey) { k.preventDefault(); const l = e.value.slice(0, e.selectionStart).split('\n').pop(); put('\n' + l.match(/^ */)[0] + (/[{([]$/.test(l) ? '  ' : '')); }
+    else if (k.key === 'Enter' && (k.ctrlKey || k.metaKey)) { k.preventDefault(); runQ(); } };
+  app.querySelectorAll('[data-key]').forEach(b => { b.onpointerdown = x => x.preventDefault(); b.onclick = () => { const k = b.dataset.key; k === '字下げ' ? put('  ') : k.includes(' ') ? put(k.replace(' ', ''), 1) : put(k); }; });
+  $('[data-run]').onclick = runQ;
+  let sure = false; const rs = $('[data-reset]');
+  rs.onclick = () => { if (!sure) { sure = true; rs.textContent = '書いたコードを消して戻す'; return; } S.text = q.starter; S.run = null; keep(q.id, null); viewQuiz(); };
+}
 const wide = s => /[^\x00-\x7f]/.test(s);
 function viewQuiz(fresh) {
   if (S.i >= S.ids.length) return viewResult();
   const q = Q[S.ids[S.i]];
   app.innerHTML = `<main class="w"><div class="quiz"><a class="back" href="${S.back}" data-quit>← テストをやめる(ここまでの結果は残ります)</a>
   <div class="dots" role="img" aria-label="${S.ids.length}問中${S.i + 1}問目">${S.ids.map((id, i) => `<i class="${S.out[id] || (i === S.i ? 'now' : '')}"></i>`).join('')}</div>
-  <p class="sub">${S.i + 1} / ${S.ids.length}問目・${esc(TOPIC[q.t].name)}</p><h2 tabindex="-1">${fmt(q.text)}</h2>
+  <p class="sub">${S.i + 1} / ${S.ids.length}問目・${esc(TOPIC[q.t].name)}</p><h2 tabindex="-1"${q.tests ? ' class="long"' : ''}>${fmt(q.text)}</h2>
   ${q.code ? `${legend(paint(q.code))}<pre tabindex="0">${paint(q.code)}</pre>` : ''}
   ${q.opts ? S.order.map(i => { const o = q.opts[i][0], x = S.wrong.includes(i), ok = S.end && i === 0;
       return `<button class="opt ${wide(o) ? '' : 'm'} ${x ? 'x' : ''} ${ok ? 'o' : ''}" data-pick="${i}" ${x || S.end ? 'disabled' : ''}>${esc(o)}${ok ? '(正解)' : ''}</button>`; }).join('')
-    : `<label for="ans">答えを入力</label><form class="ans" id="af"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(S.end ? q.ok[0] : S.text)}" ${S.end ? 'disabled' : ''}><button ${S.end ? 'disabled' : ''}>答え合わせ</button></form>`}
+    : q.tests ? editor(q) : `<label for="ans">答えを入力</label><form class="ans" id="af"><input id="ans" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(S.end ? q.ok[0] : S.text)}" ${S.end ? 'disabled' : ''}><button ${S.end ? 'disabled' : ''}>答え合わせ</button></form>`}
   <div role="status">${S.last && !S.end ? `<div class="fb"><b>おしい、ここが違います</b>${fmt(S.last)}</div>` : ''}
   ${S.hint && !S.end ? `<div class="fb"><b>ヒント</b>${fmt(q.hint)}</div>` : ''}
-  ${S.end ? `<div class="fb o"><b>${{ok: '正解です', hint: 'ヒントを使って正解です', miss: `答え:${esc(q.opts ? q.opts[0][0] : q.ok[0])}`}[S.end]}</b>${fmt(q.exp)}</div>` : ''}</div>
+  ${S.end ? `<div class="fb o"><b>${{ok: '正解です', hint: 'ヒントを使って正解です', miss: q.tests ? '解答例を読んで、あとでもう一度書いてみましょう' : `答え:${esc(q.opts ? q.opts[0][0] : q.ok[0])}`}[S.end]}</b>${fmt(q.exp)}</div>${q.tests ? `<h3 style="margin:20px 0 8px">解答例</h3><pre tabindex="0">${paint(q.sol)}</pre>` : ''}` : ''}</div>
   <div class="acts">${S.end ? `<button class="go" data-next>${S.i + 1 < S.ids.length ? '次の問題' : '結果を見る'}</button>`
-    : S.hint ? '<button data-show>答えと解説を見る</button>' : '<button data-hint>わからない(ヒントを見る)</button>'}</div></div></main>`;
+    : S.hint ? `<button data-show>${q.tests ? '解答例を見る' : '答えと解説を見る'}</button>` : '<button data-hint>わからない(ヒントを見る)</button>'}</div></div></main>`;
   app.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => pick(+b.dataset.pick));
   const on = (s, f) => { const e = $(s); if (e) e.onclick = f; };
   on('[data-hint]', () => { S.hint = true; viewQuiz(); });
   on('[data-show]', () => { finish('miss'); viewQuiz(); });
   on('[data-next]', () => { S.i++; if (S.i < S.ids.length) load(); viewQuiz(true); });
   on('[data-quit]', e => { e.preventDefault(); quit(S.back); });
+  if (q.tests) wireEditor(q);
   const f = $('#af'); if (f) { f.onsubmit = e => { e.preventDefault(); answer(); }; $('#ans').oninput = e => S.text = e.target.value; }
   if (fresh) { scrollTo(0, 0); $('h2').focus({preventScroll: true}); }
   else if (S.end) $('[data-next]').focus();
   else if ($('#ans')) $('#ans').focus();
+  else if (S.hint && q.tests && !S.run) $('[data-show]').focus();
 }
-function quit(to) { S = null; if (location.hash === to) render(); else location.hash = to; }
+function quit(to) { tick(); flush(); S = null; if (location.hash === to) render(); else location.hash = to; }
 function viewResult() {
   const ts = [...new Set(S.ids.map(i => Q[i].t))].map(t => TOPIC[t]);
   const c = r => Object.values(S.out).filter(x => x === r).length, weak = S.ids.filter(i => S.out[i] !== 'ok').map(i => Q[i]);
@@ -363,6 +430,37 @@ function viewLog() {
   logSide();
 }
 
+// ---- 学習時間(自動) ----
+// レッスンかテストを開いていて、画面が見えていて、3分以内に何か操作している間だけ数える。1日ごとに1つの記録
+const IDLE = 180000, pend = {}; let act = Date.now(), last = Date.now();
+for (const e of ['pointerdown', 'keydown', 'scroll', 'touchmove', 'wheel', 'input']) addEventListener(e, () => act = Date.now(), {passive: true, capture: true});
+const doing = () => S ? 'test' : $('[data-lesson]') ? 'les' : '';
+function tick() {
+  const now = Date.now(), d = Math.min(now - last, 10000); last = now;
+  const k = doing(); if (!k || document.hidden || now - act > IDLE) return flush();
+  const p = pend[day()] ??= {les: 0, test: 0}; p[k] += d / 1000;
+  if (p.les + p.test >= 30) flush();
+}
+const tick0 = () => { const now = Date.now(), k = doing(), d = Math.min(now - last, 5000); last = now; if (k && now - act <= IDLE) (pend[day()] ??= {les: 0, test: 0})[k] += d / 1000; };
+function flush() {
+  if (!ready) return;
+  for (const [d, p] of Object.entries(pend)) { delete pend[d]; if (p.les + p.test < 1) continue;
+    const o = docs['time-' + d]; save('time-' + d, {date: d, les: Math.round((o?.les || 0) + p.les), test: Math.round((o?.test || 0) + p.test)}); }
+}
+setInterval(tick, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { tick0(); flush(); } else { last = act = Date.now(); } });
+addEventListener('pagehide', flush);
+const times = () => Object.entries(docs).filter(([k]) => k.startsWith('time-')).map(([, d]) => d).sort((a, b) => b.date < a.date ? -1 : 1);
+const hm = s => { const m = Math.round(s / 60); return s < 60 ? '1分未満' : m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60 ? `${m % 60}分` : ''}`; };
+const wd = d => { const [y, m, n] = d.split('-').map(Number); return `${y}年${m}月${n}日(${'日月火水木金土'[new Date(y, m - 1, n).getDay()]})`; };
+function timeHtml() {
+  const T = times(), sum = T.reduce((a, d) => a + d.les + d.test, 0);
+  const row = d => `<tr><th scope="row">${wd(d.date)}</th><td><b>${hm(d.les + d.test)}</b></td><td>${d.les ? hm(d.les) : '−'}</td><td>${d.test ? hm(d.test) : '−'}</td></tr>`;
+  const tb = a => `<table class="tm"><thead><tr><th scope="col">日にち</th><th scope="col">合計</th><th scope="col">レッスン</th><th scope="col">テスト</th></tr></thead><tbody>${a.map(row).join('')}</tbody></table>`;
+  return `<h2>日ごとの学習時間</h2>${T.length ? `<p>合計 <b>${hm(sum)}</b>・${T.length}日</p>${tb(T.slice(0, 14))}${T.length > 14 ? `<details class="chk"><summary>それより前の${T.length - 14}日</summary>${tb(T.slice(14))}</details>` : ''}` : '<p>まだ記録はありません。レッスンかテストを開くと、自動で数え始めます。</p>'}
+  <p class="sub">レッスンかテストの画面を開いている間を、自動で数えています。3分間操作がないときと、ほかのアプリを見ているときは数えません。</p>`;
+}
+
 // ---- 記録の書き出し・読み込み(ほかの版への引っ越しとバックアップ) ----
 const APP = 'study-map-1';
 const dump = () => JSON.stringify({app: APP, date: day(), docs});
@@ -379,7 +477,8 @@ function parseDump(text) {
       for (const [t, v] of Object.entries(d.learn || {})) if (TOPIC[t]?.unit === uid && [0, 1, 2].includes(v)) learn[t] = v;
       for (const [q, v] of Object.entries(d.res || {})) if (Q[q] && TOPIC[Q[q].t].unit === uid && ['ok', 'hint', 'miss'].includes(v?.r)) res[q] = {r: v.r, d: isDay(v.d) ? v.d : day()};
       out[id] = {learn, res};
-    } else if (/^log-\d+$/.test(id) && isDay(d.date) && d.min > 0 && d.min <= 1440) out[id] = {date: d.date, min: +d.min, memo: String(d.memo ?? '').slice(0, 1000)};
+    } else if (/^time-/.test(id) && isDay(d.date) && id === 'time-' + d.date) { const n = v => Math.min(86400, Math.max(0, Math.round(+v) || 0)); out[id] = {date: d.date, les: n(d.les), test: n(d.test)}; }
+    else if (/^log-\d+$/.test(id) && isDay(d.date) && d.min > 0 && d.min <= 1440) out[id] = {date: d.date, min: +d.min, memo: String(d.memo ?? '').slice(0, 1000)};
   }
   return out;
 }
@@ -393,14 +492,15 @@ function mergeDump(inc) {
       for (const t in d.learn) next.learn[t] = Math.max(next.learn[t] || 0, d.learn[t]);
       for (const q in d.res) if (!next.res[q] || d.res[q].d >= next.res[q].d) next.res[q] = d.res[q];
     }
+    if (id.startsWith('time-') && docs[id]) next = {date: d.date, les: Math.max(d.les, docs[id].les), test: Math.max(d.test, docs[id].test)}; // 同じ日は長いほう
     if (JSON.stringify(next) !== JSON.stringify(docs[id])) { save(id, next); n++; }
   }
   return n;
 }
 function viewData() {
   const a = Object.values(Q).filter(res).length, l = logs().length;
-  app.innerHTML = `<main class="w"><div class="quiz"><h1 tabindex="-1">データ</h1><p style="margin:10px 0 28px">今の記録:解いた問題 ${a}問・学習記録 ${l}件</p>
-  <h2>書き出す</h2><p style="margin-bottom:12px">記録を文字にしてコピーします。メモアプリなどに貼っておくと、バックアップになります。</p>
+  app.innerHTML = `<main class="w"><div class="quiz"><h1 tabindex="-1" style="margin-bottom:20px">データ</h1>${timeHtml()}
+  <h2 style="margin-top:36px">書き出す</h2><p>今の記録:解いた問題 ${a}問・学習記録 ${l}件</p><p style="margin-bottom:12px">記録を文字にしてコピーします。メモアプリなどに貼っておくと、バックアップになります。</p>
   <div class="acts" style="margin:0 0 8px"><button class="go" id="cp" ${ready ? '' : 'disabled'}>記録をコピー</button>${window.PWA ? `<button id="dl">ファイルに保存</button>` : ''}</div>
   <p class="sub" id="cpm" role="status"></p><textarea id="out" rows="4" readonly hidden aria-label="書き出した記録"></textarea>
   <h2 style="margin-top:32px">読み込む</h2><p style="margin-bottom:12px">コピーした記録を貼り付けます。今の記録は消えず、合わせて1つになります。</p>
@@ -437,7 +537,7 @@ function render() {
   if (PH[h]) openPhase = h;
   viewMap();
 }
-addEventListener('hashchange', () => { S = null; render(); const p = $('#p-' + location.hash.slice(1));
+addEventListener('hashchange', () => { tick(); flush(); S = null; render(); const p = $('#p-' + location.hash.slice(1));
   if (p) p.scrollIntoView(); else { scrollTo(0, 0); $('h1')?.focus({preventScroll: true}); } });
 function changed() { // 保存データが届いたとき。解いている途中や入力中の画面は作り直さない
   if (S) return;
@@ -464,7 +564,7 @@ async function connect() {
   }, () => { clearTimeout(slow); ready = false; note('記録に接続できません。ページを開き直してください。'); changed(); });
 }
 function boot(d) {
-  if (d?.S && d.S.ids.every(i => Q[i])) S = d.S;
+  if (d?.S && d.S.ids.every(i => Q[i])) S = {...d.S, busy: false};
   if (d?.draft) draft = d.draft;
   if (S && S.i >= S.ids.length) S = null;
   render(); const p = PH[location.hash.slice(1)] && $('#p-' + location.hash.slice(1)); if (p) p.scrollIntoView();

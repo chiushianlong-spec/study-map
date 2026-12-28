@@ -75,6 +75,21 @@ const cats: { name: string; age: number }[] = [
 2. \`pages\` に文字を入れて、出たエラーを日本語にしてみる
 3. 好きな食べ物の配列を、\`string[]\` で作る
 
+## 実務ではここまで見る
+型は「合っていれば何でもよい」ではなく、**意味を伝える**ために書きます。
+- 変えてほしくない配列は \`readonly string[]\`。中で \`push\` や \`sort\` をすると、エラーで教えてくれる
+- \`object\` や \`{}\`、\`Function\` は広すぎる。中身の形を書く
+- 日付は、JSONで届くときは \`string\`。\`Date\` と書いても、自動では変わらない
+
+\`\`\`
+function total(items: readonly { price: number }[]): number {
+  return items.reduce((s, i) => s + i.price, 0);
+}
+\`\`\`
+~ readonly … [] :: この関数の中では、受け取った配列を変えないという約束
+
+\`npx tsc --noEmit\` を CI で動かします。Vite は型を**調べずに**変換するだけなので、型エラーがあっても画面は動いてしまうからです。
+
 ! \`"4.5"\` は見た目が数でも、引用符があるので string です。number の場所には入りません。
 
 ? 「買い物の合計金額」と「会員かどうか」。それぞれの型は?
@@ -162,6 +177,21 @@ any に触れたものも any になり、まちがいがどんどん見えな�
 ## やってみよう
 1. いろいろな変数に、マウスを乗せて型を見る
 2. \`let x: any\` と \`let y: unknown\` で、同じことをしてエラーの違いを見る
+
+## 実務ではここまで見る
+\`any\` は、自分で書かなくても入りこみます。入口を知っておきましょう。
+- \`JSON.parse(…)\` の結果
+- \`await res.json()\` の結果
+- 型のない、古いライブラリ
+
+受け取る所で \`unknown\` にすると、調べるまで使えなくなります。
+\`\`\`
+const data: unknown = await res.json();
+const user = UserSchema.parse(data);   // Zod で確かめて、初めて User になる
+\`\`\`
+\`catch (e)\` の \`e\` も、\`strict\` では unknown です。\`e instanceof Error ? e.message : String(e)\` のように確かめて使います。
+
+どうしても型がわからない一時しのぎには、\`any\` ではなく \`// @ts-expect-error 理由\` を使います。直ったら「もう要らない」と教えてくれるからです。
 
 ! エラーを消すために any にすると、問題は消えずに**隠れる**だけです。
 
@@ -272,6 +302,23 @@ type Dog = Animal & { walk: boolean };
 1. 映画の型 \`Movie\` を作る(題名は必須、感想はなくてもよい)
 2. 曜日のユニオン型を作り、ないものを入れてエラーを見る
 
+## 実務ではここまで見る
+\`?\` と \`| null\` と \`| undefined\` は、意味を分けて使います。
+\`\`\`
+type Profile = {
+  nickname?: string;          // 送らなくてもよい
+  deletedAt: string | null;   // 必ずあるが、「ない」を null で表す
+};
+\`\`\`
+「なくてもよい」を増やすと、使う側の確認も増えます。\`?\` をつける前に、「どんなときに、ないのか」を聞きます。
+
+ユニオン型の文字は、つづりのまちがいを止めてくれます。
+\`\`\`
+type Role = "member" | "admin";
+if (user.role === "admn") { … }   // エラー:重なりがない
+\`\`\`
+チームでは、\`type\` と \`interface\` のどちらを主に使うかを決めておくだけで十分です。
+
 ! \`memo?: string\` は「空文字でもよい」ではなく、「項目そのものがなくてもよい」です。
 
 ? 信号の色を表す型 \`Light\` を作るなら?
@@ -378,6 +425,19 @@ async の関数は引換券を返すので、\`Promise<中身の型>\` と書き
 1. 値段と個数を渡すと、合計を返す関数を型つきで書く
 2. 出口の型を、わざと \`string\` にして、どこにエラーが出るか見る
 
+## 実務ではここまで見る
+書く場所の目安です。
+- 引数:必ず書く
+- 返り値:**ほかのファイルから使う関数**には書く。中を直したとき、返す形が変わったことに、その場で気づける
+- 小さなアロー関数:推論に任せる
+
+\`\`\`
+export async function findUser(id: number): Promise<User | null> { … }
+\`\`\`
+「いないことがある」が、型に出ています。使う側は、必ず null を考えることになります。
+
+true / false の引数が並ぶときは、オブジェクトで受け取ります。同じ型の引数が並ぶとき(\`transfer(from: number, to: number)\`)も、**順番のまちがい**を型は止められないので、\`{ from, to }\` にします。
+
 ! \`null\` は「値がないという値」、\`void\` は「返す値がない」です。別のものです。
 
 ? 商品名の配列を受け取り、個数を返す関数の型は?
@@ -464,6 +524,22 @@ function longest<T extends { length: number }>(a: T, b: T): T {
 ## やってみよう
 1. 配列の先頭を返す \`first\` を、\`<T>\` を使って書く
 2. 数の配列と文字列の配列を渡し、返ってきた値にマウスを乗せて、型を見る
+
+## 実務ではここまで見る
+ジェネリクスは、「入口と出口の型がつながっている」ときに使います。
+\`\`\`
+// いらない例:T が1回しか出てこない
+function show<T>(v: T): void { console.log(v); }   // unknown でよい
+
+// 合う例:渡したものの型が、そのまま返る
+function byId<T extends { id: number }>(items: T[]): Map<number, T> {
+  return new Map(items.map(i => [i.id, i]));
+}
+\`\`\`
+~ T extends { id: number } :: 「id という数を持つものなら、何でも」
+~ Map<number, T> :: 番号から、元と同じ型のものが引ける
+
+最初から一般の形にせず、**同じものを3回書いたら**考える、くらいで十分です。
 
 ! \`<T>\` は、HTMLのタグとは関係ありません。「型の引数」と読みます。
 
@@ -567,6 +643,27 @@ const members = z.array(memberSchema).parse(await res.json());
 1. \`https://jsonplaceholder.typicode.com/todos/1\` をブラウザで開く
 2. 返事を見て、\`Todo\` の型を書く
 3. わざと1つ名前を変えて、使う所で何が起きるか見る
+
+## 実務ではここまで見る
+型とチェックを別々に書くと、片方だけ直し忘れます。**Zod の決まりから型を作る**と、1つで済みます。
+\`\`\`
+import { z } from "zod";
+
+const Item = z.object({
+  id: z.number(),
+  name: z.string(),
+  price: z.number().nullable(),
+});
+type Item = z.infer<typeof Item>;
+
+const items = z.array(Item).parse(await res.json());
+\`\`\`
+~ z.infer<typeof Item> :: 決まりから、型を作る
+~ .nullable() :: null もありうる
+
+合わないときは、**入口で**「items[3].price が文字だった」とわかります。画面の奥で \`undefined\` に出会うより、原因がずっと早く見つかります。
+
+自分のチームのAPIなら、OpenAPI から型を自動で作る方法もあります。外から来るものは、「形が変わるかもしれない」と考えておきます。
 
 ! 画面に undefined と出たら、型の定義より先に、Network タブで本物の返事を見ます。
 
