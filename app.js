@@ -103,14 +103,14 @@ function viewMap() {
 
 // ---- 単元 ----
 function viewUnit(u) {
-  const qs = qsOf(u), first = u.topics.find(t => LESSON[t.id] && learn(t) < 2 && state(t) === 'none'), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
+  const qs = qsOf(u), first = u.topics.find(t => LESSON[t.id] && learn(t) < 2 && ['none', 'noquiz'].includes(state(t))), left = qs.filter(q => !res(q)), weak = qs.filter(q => ['hint', 'miss'].includes(res(q)));
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><a class="back" href="#${u.phase}">← ${esc(PH[u.phase].name)}</a><h1 tabindex="-1">${esc(u.name)}</h1>
-  <p class="sub" style="margin:10px 0 20px">${noTest(u) ? '実際にやってみて、できたら印をつける単元です。' : 'レッスンを読んでから、テストで本当にわかっているか確かめます。'}</p>
+  <p class="sub" style="margin:10px 0 20px">${noTest(u) ? 'レッスンを読み、実際にやってみて、できたら印をつける単元です。' : 'レッスンを読んでから、テストで本当にわかっているか確かめます。'}</p>
   ${u.topics.map(t => { const s = state(t);
     return `<div class="topic"><div><h3>${esc(t.name)}</h3><span class="st ${CLS[s] || s}">${s === 'noquiz' && noTest(u) ? 'できたら「学んだ」に' : LABEL[s]}</span>${LESSON[t.id] ? `<br><a class="read" href="#${t.id}" aria-label="${esc(t.name)}のレッスンを読む">レッスンを読む</a>` : ''}</div>
     <div class="seg" role="group" aria-label="${esc(t.name)}の学習状況">${['まだ', '学習中', '学んだ'].map((l, i) => `<button data-learn="${t.id}" data-v="${i}" aria-pressed="${learn(t) === i}" ${ready ? '' : 'disabled'}>${l}</button>`).join('')}</div></div>`; }).join('')}
-  <div class="acts">${!qs.length ? (noTest(u) ? '' : '<p class="sub">この単元のテストはまだありません。</p>') :
+  <div class="acts">${!qs.length ? (first ? `<a class="btn go" href="#${first.id}">レッスンを${first === u.topics[0] ? '始める' : '続ける'}</a>` : '') :
     `${first ? `<a class="btn go" href="#${first.id}">レッスンを${first === u.topics[0] ? '始める' : '続ける'}</a>` : ''}
      ${left.length ? `<button ${first ? '' : 'class="go"'} data-start="left" ${ready ? '' : 'disabled'}>${left.length === qs.length ? 'テストを始める' : '続きから'}(${left.length}問)</button>` : ''}
      ${weak.length ? `<button ${left.length || first ? '' : 'class="go"'} data-start="weak">まちがえた問題だけ(${weak.length}問)</button>` : ''}
@@ -229,18 +229,22 @@ function lessonHtml(text) {
   if (first >= 0) out.splice(first, 0, legend(out.join('')));
   return out.join('');
 }
+const mustDo = t => !QUIZ[t.id]; // テストがなく、実際にやったら印をつける項目
 const nextRead = t => READ[READ.indexOf(t) + 1];
 function viewLesson(t) {
   const u = UN[t.unit], n = QUIZ[t.id]?.length, nx = nextRead(t), mine = u.topics.filter(x => LESSON[x.id]);
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><article class="lesson" data-lesson="${t.id}"><a class="back" href="#${u.id}">← ${esc(u.name)}</a>
   <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${lessonHtml(LESSON[t.id])}
-  <div class="acts">${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
-  <p class="sub" style="margin-top:10px">どちらを押しても、この項目に「学んだ」の印がつきます。${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
+  <div class="acts">${mustDo(t) ? `<button class="go" data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
+  <p class="sub" style="margin-top:10px" role="status">${mustDo(t) ? learn(t) === 2 ? '「学んだ」の印がついています。' : '「やってみよう」ができたら「できた」を押すと、「学んだ」の印がつきます。読んだだけなら、次へ進んでも大丈夫です。' : 'どちらを押しても、この項目に「学んだ」の印がつきます。'}${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
   const done = () => { if (learn(t) !== 2) patch(t.unit, {learn: {[t.id]: 2}}); };
+  // 読んだだけの項目は「学習中」にする
+  const did = $('[data-did]');
+  if (did) did.onclick = () => { patch(t.unit, {learn: {[t.id]: learn(t) === 2 ? 1 : 2}}); const y = scrollY; viewLesson(t); scrollTo(0, y); $('[data-did]').focus({preventScroll: true}); };
   const a = $('[data-test]'), b = $('[data-nextread]');
   if (a) a.onclick = () => { done(); start(QUIZ[t.id], '#' + t.id); };
-  if (b) b.onclick = () => { done(); location.hash = nx.id; };
+  if (b) b.onclick = () => { if (!mustDo(t)) done(); else if (!learn(t)) patch(t.unit, {learn: {[t.id]: 1}}); location.hash = nx.id; };
 }
 
 // ---- テスト ----
