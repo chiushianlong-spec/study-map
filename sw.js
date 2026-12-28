@@ -3,7 +3,7 @@
 const CACHE = 'study-map', FONTS = 'study-map-fonts';
 const FILES = ['./', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   ...['roadmap', 'quiz-html', 'quiz-js', 'quiz-tools', 'quiz-ts', 'quiz-react', 'quiz-next', 'quiz-web', 'quiz-api', 'quiz-db', 'quiz-sec', 'quiz-ops',
-    ...['html','js','tools','ts','react','next','web','api','db','sec','ops','career'].map(n => 'lesson-' + n)].map(f => `data/${f}.js`)];
+    'words', ...['start','html','js','tools','ts','react','next','web','api','db','sec','ops','career'].map(n => 'lesson-' + n)].map(f => `data/${f}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));

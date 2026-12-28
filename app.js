@@ -48,7 +48,7 @@ function state(t) {
   return r.includes('hint') ? 'hint' : 'ok';
 }
 // 作品づくりや応募など、問題で確かめるものではない単元
-const noTest = u => /^(f7|b9|b1-4)/.test(u.id);
+const noTest = u => /^(f0|f7|b9|b1-4)/.test(u.id);
 const LABEL = {ok: '理解できている', hint: 'あと少し', miss: '要復習', part: 'テスト途中', none: 'テストはまだ', noquiz: 'テストは準備中'};
 const CLS = {part: 'none', noquiz: 'none'};
 const stat = ts => ({n: ts.length, learned: ts.filter(t => learn(t) === 2).length, ok: ts.filter(t => state(t) === 'ok').length, quiz: ts.filter(t => QUIZ[t.id]).length});
@@ -75,9 +75,11 @@ function isle(area) {
 }
 // 次にやること: まだ学んでいない項目ならレッスン、学んだ項目ならテスト
 function nextStep() {
-  const t = Object.values(TOPIC).find(t => ['none', 'part'].includes(state(t)));
+  // 「はじめの一歩」は、まだほかの単元に手をつけていない人にだけ案内する
+  const fresh = !UNITS.some(u => !u.id.startsWith('f0') && u.topics.some(t => learn(t) || (QUIZ[t.id] || []).some(res)));
+  const t = Object.values(TOPIC).find(t => fresh && t.id.startsWith('f0') ? !learn(t) : ['none', 'part'].includes(state(t)));
   if (!t) return null;
-  const read = LESSON[t.id] && state(t) === 'none' && learn(t) < 2;
+  const read = LESSON[t.id] && ['none', 'noquiz'].includes(state(t)) && learn(t) < 2;
   return {t, phase: UN[t.unit].phase, read, href: '#' + (read ? t.id : t.unit), title: read ? t.name : UN[t.unit].name + 'の確認テスト', go: read ? 'レッスンを読む' : 'この単元を開く'};
 }
 let openPhase = null;
@@ -98,7 +100,7 @@ function viewMap() {
      <span class="m"><span class="bar" style="display:block"><i style="width:${s.learned / s.n * 100}%"></i><i style="width:${s.ok / s.n * 100}%"></i></span><span class="sub">学んだ ${s.learned}/${s.n}${s.quiz ? `・理解 ${s.ok}` : ''}</span></span></summary>
      <div class="units"><p class="sub">目標:${esc(p.goal)}</p>${p.units.map(u => { const v = stat(u.topics);
        return `<a class="unit" href="#${u.id}"><span>${esc(u.name)}</span><span>${v.quiz ? `理解 ${v.ok}/${v.quiz}` : `学んだ ${v.learned}/${v.n}`}</span></a>`; }).join('')}</div></details>`; }).join('')}</section>`).join('')}
-   <p class="sub">レッスンは全${Object.keys(LESSON).length}項目、確認テストは全${Object.keys(Q).length}問です。言語選びと就職準備は、できたら印をつける形です。</p></main>`;
+   <p class="sub">レッスンは全${Object.keys(LESSON).length}項目、確認テストは全${Object.keys(Q).length}問です。「はじめの一歩」・言語選び・就職準備は、できたら印をつける形です。</p></main>`;
 }
 
 // ---- 単元 ----
@@ -125,11 +127,11 @@ const KEY = words('const let var function return if else for of in while do brea
 const TYPES = words('string number boolean any unknown never void');
 const TOOLS = words('console document window process localStorage JSON Math Object Array Promise Date Number String Boolean Error crypto location navigator event module');
 const VOID = words('img input br meta link hr source');
-const SQLKEY = /^(select|insert|into|values|update|set|delete|from|where|order|by|group|limit|offset|inner|left|join|on|as|and|or|not|null|is|in|like|create|table|index|primary|key|references|alter|add|column|begin|commit|rollback|asc|desc|integer|text|date|boolean|varchar|decimal)$/i;
+const SQLKEY = /^(select|insert|into|values|update|set|delete|from|where|order|by|group|limit|offset|inner|left|join|on|as|and|or|not|null|is|in|like|create|table|index|primary|key|references|alter|add|column|begin|commit|rollback|asc|desc|integer|text|date|boolean|varchar|decimal|having|between|unique|default|check|timestamp|truncate|rename|to|exists|constraint)$/i;
 const KIND = {v: '変数', f: '関数', k: '決まった言葉', s: '文字列', n: '数', t: 'タグ・型・部品', c: '説明(コメント)'};
 function langOf(x) {
-  if (/^(on:|server \{|(GET|DELETE|POST) +\/)/m.test(x)) return '';
-  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|BEGIN)\b/m.test(x) && !/\b(const|await|app\.)/.test(x)) return 'sql';
+  if (/^(on:|server \{|upstream |location |services:|model |    services:|(GET|DELETE|POST) +\/)/m.test(x)) return '';
+  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|BEGIN|WHERE|TRUNCATE)\b/m.test(x) && !/\b(const|await|app\.)/.test(x)) return 'sql';
   if (/\b(const|let|function|import|export|await|return|console|interface|class) |=>|\bclass \w+ {|\btype \w+(<\w+>)? =|\w\.\w+\(|^\s*\w+\(.*\);?$|^if \(/m.test(x) && !/^(FROM |\$ |services:|on:)/m.test(x) && !/^\s*<(!DOCTYPE|script|form method|header|ul|ol|label|h1|a |button class="btn)/.test(x)) return 'js';
   if (/^\s*<\/?[a-zA-Z!]/.test(x)) return /=\{|\{\w/.test(x) ? 'jsx' : 'html';
   if (/^\s*[.#:@*a-z][^\n;=]*\{/m.test(x) && /[\w-]+\s*:\s*[^;{]+;|@/.test(x) || /^[a-z-]+:[^;]+;/.test(x.trim()) || /^[a-z-]+:\s*(\n\s*)?(repeat|clamp)\(/.test(x.trim())) return 'css';
@@ -220,15 +222,28 @@ function lessonHtml(text) {
     else if (l.startsWith('## ')) out.push(`<h2>${rich(L.shift().slice(3))}</h2>`);
     else if (l.startsWith('- ')) out.push(list(take(/^- /), 'ul', ''));
     else if (/^\d+\. /.test(l)) out.push(list(take(/^\d+\. /), 'ol', ''));
+    else if (l.startsWith('~ ')) out.push(`<dl class="rd">${take(/^~ /).map(x => { const j = x.indexOf(' :: '); return `<div><dt><code>${esc(x.slice(2, j))}</code></dt><dd>${rich(x.slice(j + 4))}</dd></div>`; }).join('')}</dl>`);
     else if (l.startsWith('! ')) out.push(`<div class="fb"><b>つまずきやすい所</b>${rich(L.shift().slice(2))}</div>`);
     else if (l.startsWith('? ')) { const q = L.shift().slice(2), a = take(/^= /).map(x => x.slice(2)).join('\n');
       out.push(`<div class="try"><h2>考えてみよう</h2><p>${rich(q)}</p><details><summary>答えを見る</summary><p>${rich(a)}</p></details></div>`); }
     else if (l.startsWith('* ')) out.push(`<h2>覚えておくこと</h2>${list(take(/^\* /), 'ul', 'keep')}`);
-    else out.push(`<p>${rich(take(/^(?!```|## |- |\d+\. |! |\? |\* )./).join('\n'))}</p>`);
+    else out.push(`<p>${rich(take(/^(?!```|## |- |\d+\. |! |\? |~ |\* )./).join('\n'))}</p>`);
   }
   const first = out.findIndex(x => x.startsWith('<pre')); // 色の説明は、最初のコードの前に1回だけ
   if (first >= 0) out.splice(first, 0, legend(out.join('')));
   return out.join('');
+}
+// そのレッスンに出てくる言葉の説明。英字の言葉は、別の単語の一部に当たらないようにする
+const WORD_RE = WORDS.map(([n, a]) => [n, new RegExp(a.map(x => /^[\w.]+$/.test(x) ? `(?<![\\w.])${x.replace('.', '\\.')}(?![\\w])` : x).join('|'))]);
+const wordList = a => `<dl class="rd">${a.map(([n,, d]) => `<div><dt><b>${esc(n)}</b></dt><dd>${rich(d)}</dd></div>`).join('')}</dl>`;
+function wordsOf(t) {
+  const text = t.name + '\n' + LESSON[t.id].replace(/^```[\s\S]*?^```$/gm, ''), a = WORDS.filter((_, i) => WORD_RE[i][1].test(text));
+  return a.length ? `<details class="wd"><summary>出てくる言葉(${a.length})</summary>${wordList(a)}</details>` : '';
+}
+function viewWords() {
+  app.innerHTML = `<main class="w"><div class="lesson"><h1 tabindex="-1">言葉の辞書</h1><p>レッスンに出てくる言葉を、短く説明しています。くわしい説明は、レッスンにあります。</p><label for="ws" style="margin-top:20px">言葉を探す</label><input id="ws" type="search" autocomplete="off"><div id="wl"></div></div></main>`;
+  const show = () => { const v = norm($('#ws').value).toLowerCase(), a = WORDS.filter(w => w.join(' ').toLowerCase().includes(v)); $('#wl').innerHTML = a.length ? wordList(a) : '<p style="margin-top:16px">見つかりませんでした。短い言葉で探してみてください。</p>'; };
+  $('#ws').oninput = show; show();
 }
 const mustDo = t => !QUIZ[t.id]; // テストがなく、実際にやったら印をつける項目
 const nextRead = t => READ[READ.indexOf(t) + 1];
@@ -236,7 +251,7 @@ function viewLesson(t) {
   const u = UN[t.unit], n = QUIZ[t.id]?.length, nx = nextRead(t), mine = u.topics.filter(x => LESSON[x.id]);
   openPhase = u.phase;
   app.innerHTML = `<main class="w"><article class="lesson" data-lesson="${t.id}"><a class="back" href="#${u.id}">← ${esc(u.name)}</a>
-  <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${lessonHtml(LESSON[t.id])}
+  <p class="sub">レッスン ${mine.indexOf(t) + 1} / ${mine.length}</p><h1 tabindex="-1">${esc(t.name)}</h1>${wordsOf(t)}${lessonHtml(LESSON[t.id])}
   <div class="acts">${mustDo(t) ? `<button ${learn(t) === 2 && nx ? '' : 'class="go"'} data-did ${ready ? '' : 'disabled'}>${learn(t) === 2 ? '「できた」を取り消す' : 'できた'}</button>` : ''}${n ? `<button class="go" data-test ${ready ? '' : 'disabled'}>テストで確かめる(${n}問)</button>` : ''}${nx ? `<button ${mustDo(t) && learn(t) === 2 ? 'class="go"' : ''} data-nextread ${ready ? '' : 'disabled'}>次のレッスンへ</button>` : ''}</div>
   <p class="sub" style="margin-top:10px" role="status">${mustDo(t) ? learn(t) === 2 ? '「学んだ」の印がついています。' : '「やってみよう」ができたら「できた」を押すと、「学んだ」の印がつきます。読んだだけなら、次へ進んでも大丈夫です。' : 'どちらを押しても、この項目に「学んだ」の印がつきます。'}${nx ? `<br>次は「${esc(nx.name)}」です。` : ''}</p></article></main>`;
   const done = () => { if (learn(t) !== 2) patch(t.unit, {learn: {[t.id]: 2}}); };
@@ -410,12 +425,13 @@ app.addEventListener('click', e => { const b = e.target.closest('[data-learn]');
   const t = b.dataset.learn, v = b.dataset.v; patch(TOPIC[t].unit, {learn: {[t]: +v}}); render();
   $(`[data-learn="${t}"][data-v="${v}"]`)?.focus(); });
 function render() {
-  const h = location.hash.slice(1), nav = ['review', 'log', 'data'].includes(h) ? h : 'map';
+  const h = location.hash.slice(1), nav = ['review', 'words', 'log', 'data'].includes(h) ? h : 'map';
   document.querySelectorAll('nav a').forEach(a => a.hash === '#' + nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (S) return viewQuiz();
   if (LESSON[h] && TOPIC[h]) return viewLesson(TOPIC[h]);
   if (UN[h]) return viewUnit(UN[h]);
   if (h === 'review') return viewReview();
+  if (h === 'words') return viewWords();
   if (h === 'log') return viewLog();
   if (h === 'data') return viewData();
   if (PH[h]) openPhase = h;

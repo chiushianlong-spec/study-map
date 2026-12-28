@@ -1,5 +1,7 @@
 // レッスン。書き方は app.js の lessonHtml() を参照(## 見出し / - 箇条書き / ! 注意 / ? 考えてみよう / = その答え / * 覚えること)
-lesson('b4-1a', `**データベース(DB)**は、大量のデータを安全にしまい、すばやく取り出す仕組みです。表(**テーブル**)の形で持つものを、リレーショナルDBと言います。横1行が1件、縦の列が項目です。
+lesson('b4-1a', `Excelのような表を思い浮かべてください。行と列があって、データが並んでいます。データベースも似ていますが、何百万行あってもすぐに探せて、たくさんの人が同時に使っても壊れません。
+
+**データベース(DB)**は、大量のデータを安全にしまい、すばやく取り出す仕組みです。表(**テーブル**)の形で持つものを、リレーショナルDBと言います。横1行が1件、縦の列が項目です。
 
 DBに頼むための言葉が**SQL**です。
 
@@ -31,6 +33,58 @@ SELECT * FROM books WHERE id = 1;   -- 狙った行だけ出るか
 UPDATE books SET price = 1000 WHERE id = 1;
 \`\`\`
 
+## すぐに試すには
+ブラウザで動く「SQLite の練習サイト」を検索すると、何も入れずに試せます。自分のPCなら、「DB Browser for SQLite」という無料のアプリが、表を目で見られて便利です。
+
+まず表を作り、データを入れます。
+\`\`\`
+CREATE TABLE books (
+  id    INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  price INTEGER NOT NULL
+);
+INSERT INTO books (title, price) VALUES ('海の本', 900), ('山の本', 1200);
+\`\`\`
+
+## 4つの命令を1つずつ読む
+~ SELECT title, price :: title と price の列を見せて
+~ FROM books :: books の表から
+~ INSERT INTO books (title, price) :: books の、この2つの列に
+~ VALUES ('空の本', 700) :: この値を入れる。順番をそろえる
+~ UPDATE books :: books を変える
+~ SET price = 1000 :: price を1000にする
+~ WHERE id = 1 :: id が1の行だけ
+~ DELETE FROM books WHERE id = 2 :: id が2の行を消す
+
+\`id\` を書かずに INSERT すると、番号は自動でつきます。
+
+## 書き方の決まり
+- 命令は大文字、名前は小文字で書くことが多い(小文字でも動く)
+- 1つの命令の終わりに \`;\`
+- 文字は \`' '\`。\`" "\` は、列の名前などに使う別の意味になる
+- \`--\` から後ろは、説明
+
+## 実行すると、どう変わる?
+\`\`\`
+UPDATE books SET price = 1000 WHERE id = 1;
+
+前:  1 | 海の本 | 900      後:  1 | 海の本 | 1000
+     2 | 山の本 | 1200          2 | 山の本 | 1200
+\`\`\`
+
+\`WHERE\` がなければ、2行とも1000になります。
+
+## 2つを同時に変える
+\`\`\`
+UPDATE books SET title = '夏の海の本', price = 950 WHERE id = 1;
+\`\`\`
+カンマで並べます。\`AND\` ではありません。
+
+## やってみよう
+1. books の表を作り、好きな本を3冊入れる
+2. 1冊の値段を変える
+3. 1冊を消して、\`SELECT * FROM books;\` で確かめる
+
 ! \`DELETE FROM books;\` は、テーブルの中身をすべて消します。末尾まで読んでから実行しましょう。
 
 ? 「山の本」の題名を「高い山の本」に直すSQLは?
@@ -38,7 +92,9 @@ UPDATE books SET price = 1000 WHERE id = 1;
 
 * 読む SELECT、足す INSERT、変える UPDATE、消す DELETE
 * UPDATE と DELETE には WHERE`);
-lesson('b4-1b', `SELECT に条件を足して、ほしい行だけを、ほしい順に取り出します。
+lesson('b4-1b', `図書館で「1000円より安くて、新しい順に、10冊だけ」と頼むように、SQLでは条件を細かく伝えられます。全部を持ってきてから選ぶより、頼む時点でしぼるほうが、ずっと速くなります。
+
+SELECT に条件を足して、ほしい行だけを、ほしい順に取り出します。
 
 \`\`\`
 SELECT title, price
@@ -79,6 +135,63 @@ SELECT shop, SUM(people) FROM visits GROUP BY shop;
 
 shop は東店と西店の2種類なので、山は2つ、結果も2行です。**結果の行数=種類の数**になります。
 
+## 1つずつ読む
+~ SELECT title, price :: 出す列
+~ FROM books :: どの表から
+~ WHERE price < 1000 :: 1000円より安いものだけ
+~ ORDER BY price ASC :: 値段の、小さい順に
+~ LIMIT 5; :: 5件まで
+
+「どの表の → どの行を → どの順で → 何件」と読みます。
+
+## WHERE の書き方いろいろ
+\`\`\`
+WHERE price >= 500 AND price <= 1000    -- 両方
+WHERE price BETWEEN 500 AND 1000        -- 上と同じ意味
+WHERE author = '森' OR author = '林'     -- どちらか
+WHERE author IN ('森', '林')             -- 上と同じ意味
+WHERE title LIKE '海%'                   -- 「海」で始まる
+WHERE title LIKE '%海%'                  -- 「海」を含む
+WHERE memo IS NULL                       -- 空のもの
+\`\`\`
+
+SQLでは、「同じ」は \`=\` 1つです。JavaScriptの \`===\` と違うので注意しましょう。
+
+AND と OR を混ぜるときは、カッコをつけると安全です。
+\`\`\`
+WHERE price < 1000 AND (author = '森' OR author = '林')
+\`\`\`
+
+## GROUP BY を、手で動かす
+\`\`\`
+visits
+ 月 | 東店 | 30
+ 月 | 西店 | 20
+ 火 | 東店 | 10
+\`\`\`
+1. shop が同じものを、山にする → 東店の山(30、10)、西店の山(20)
+2. 山ごとに、people を足す → 40、20
+3. 山1つを、1行にする
+
+SELECT に書けるのは、**山の名前**(shop)と、**山ごとの計算**(SUM など)です。\`day\` を書くと、「東店の山には月と火があって、どちらを出せばいい?」となり、エラーになります。
+
+## 名前をつける、山をしぼる
+\`\`\`
+SELECT shop, SUM(people) AS total
+FROM visits
+GROUP BY shop
+HAVING SUM(people) >= 30
+ORDER BY total DESC;
+\`\`\`
+
+~ AS total :: 計算した列に、名前をつける
+~ HAVING :: 山にしたあとで、しぼる。WHERE は山にする前
+
+## やってみよう
+1. visits の表を作り、上のデータを入れる
+2. 曜日ごとの合計を出す
+3. 一番人が多かった1行だけを出す(ORDER BY と LIMIT)
+
 ! \`WHERE name = NULL\` は、エラーにはなりませんが、1行も出てきません。空かどうかは \`IS NULL\` で調べます。
 
 ? 上の表で \`GROUP BY day\` にすると、何行?
@@ -87,7 +200,9 @@ shop は東店と西店の2種類なので、山は2つ、結果も2行です。
 * WHERE → ORDER BY → LIMIT の順
 * 大きい順は DESC
 * GROUP BY の結果は、種類の数だけ`);
-lesson('b4-1c', `データは、テーブルを分けてしまいます。使うときに、つながりをもとに**横につなげる**のが JOIN です。
+lesson('b4-1c', `「飼い主の表」と「ペットの表」を別々に持っていると、「はるさんのペットの名前」は、2つの表を見比べないとわかりません。その見比べを、データベースにしてもらうのが JOIN です。
+
+データは、テーブルを分けてしまいます。使うときに、つながりをもとに**横につなげる**のが JOIN です。
 
 \`\`\`
 owners            pets
@@ -130,6 +245,66 @@ LEFT JOIN pets ON pets.owner_id = owners.id;
 
 \`FROM\` に書いたほう(左)は、相手がいなくても残り、空いた所が NULL になります。
 
+## 試すための準備
+\`\`\`
+CREATE TABLE owners (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE pets (id INTEGER PRIMARY KEY, owner_id INTEGER, name TEXT);
+INSERT INTO owners VALUES (1, 'はる'), (2, 'なつ'), (3, 'あき');
+INSERT INTO pets VALUES (1, 1, 'ポチ'), (2, 1, 'タマ'), (3, 3, 'ハナ');
+\`\`\`
+
+## 1つずつ読む
+~ SELECT owners.name, pets.name :: 両方の表に name があるので、「表.列」で区別する
+~ FROM owners :: まず、飼い主の表を置く
+~ INNER JOIN pets :: ペットの表を、横につなげる
+~ ON pets.owner_id = owners.id :: つなげる条件。「ペットの飼い主番号と、飼い主の番号が同じ」
+
+## 手で動かしてみる
+飼い主を1人ずつ見て、合うペットを探します。
+\`\`\`
+はる(id 1)→ owner_id が 1 → ポチ、タマ → 2行
+なつ(id 2)→ owner_id が 2 → いない     → INNER なら0行、LEFT なら NULL で1行
+あき(id 3)→ owner_id が 3 → ハナ       → 1行
+\`\`\`
+INNER は 2+0+1=3行、LEFT は 2+1+1=4行です。
+
+## 短い名前をつける
+\`\`\`
+SELECT o.name AS owner, p.name AS pet
+FROM owners AS o
+JOIN pets AS p ON p.owner_id = o.id
+WHERE o.name = 'はる'
+ORDER BY p.name;
+\`\`\`
+
+~ owners AS o :: この命令の中だけ、o と呼ぶ
+~ JOIN :: INNER を省いたもの。意味は同じ
+
+つなげたあとは、1つの表のように、WHERE や ORDER BY が使えます。
+
+## 飼い主ごとの、ペットの数
+\`\`\`
+SELECT o.name, COUNT(p.id) AS pets
+FROM owners AS o
+LEFT JOIN pets AS p ON p.owner_id = o.id
+GROUP BY o.id, o.name;
+
+ はる | 2
+ なつ | 0
+ あき | 1
+\`\`\`
+
+\`COUNT(p.id)\` は、NULL を数えません。\`COUNT(*)\` だと行そのものを数えるので、なつが1になってしまいます。
+
+## 選び方
+- 相手がいるものだけ見たい → INNER JOIN
+- 相手がいなくても、全員を出したい → LEFT JOIN
+
+## やってみよう
+1. 上の準備をして、INNER と LEFT の結果を見比べる
+2. なつのペットを1匹足し、もう一度見る
+3. ペットを飼っていない人だけを出す
+
 ! ON を忘れたり、条件をまちがえたりすると、行が何倍にも増えます。「多すぎる」と思ったら ON を見ます。
 
 ? ペットを飼っていない人だけを探すには?
@@ -137,7 +312,9 @@ LEFT JOIN pets ON pets.owner_id = owners.id;
 
 * INNER は両方にあるものだけ、LEFT は左を全部残す
 * 行数は、合う組の数`);
-lesson('b4-2a', `## 主キー
+lesson('b4-2a', `学校で、出席番号があると、同じ名前の人がいても区別できますね。表の1行1行にも、そうした番号をつけます。そして、別の表からその番号を指すことで、表どうしがつながります。
+
+## 主キー
 行を1つに決めるための番号です。普通は \`id\` で、重ならず、空にもなりません。同じ名前の人が2人いても、id で区別できます。
 
 ## 外部キー
@@ -174,6 +351,61 @@ console.log(Number("0123"));
 => 123
 \`\`\`
 
+## 図で見る
+\`\`\`
+owners                      pets
+┌────┬──────┐      ┌────┬──────────┬──────┐
+│ id │ name │      │ id │ owner_id │ name │
+├────┼──────┤      ├────┼──────────┼──────┤
+│ 1  │ はる │◀─────│ 1  │    1     │ ポチ │
+│ 3  │ あき │◀─────│ 3  │    3     │ ハナ │
+└────┴──────┘      └────┴──────────┴──────┘
+  主キー                      外部キー
+\`\`\`
+
+## CREATE TABLE を1つずつ読む
+~ CREATE TABLE pets ( … ); :: pets という表を作る
+~ id INTEGER PRIMARY KEY :: id という列。整数で、主キー
+~ owner_id INTEGER NOT NULL :: 整数で、必ず入れる
+~ REFERENCES owners(id) :: owners の id にある番号だけ
+~ born_on DATE :: 日付。NOT NULL がないので、わからなければ空でよい
+
+1行に1つの列を、「名前 → 型 → 決まり」の順に書きます。
+
+## 決まり(制約)の種類
+- \`NOT NULL\`:空はだめ
+- \`UNIQUE\`:重なってはだめ(メールアドレスなど)
+- \`DEFAULT 0\`:書かなければ、この値
+- \`CHECK (price >= 0)\`:条件に合わないとだめ
+
+\`\`\`
+CREATE TABLE members (
+  id         INTEGER PRIMARY KEY,
+  email      TEXT NOT NULL UNIQUE,
+  points     INTEGER NOT NULL DEFAULT 0 CHECK (points >= 0),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+\`\`\`
+
+アプリにまちがいがあっても、おかしなデータはデータベースが断ってくれます。**最後の砦**です。
+
+## 番号を自動でつける
+PostgreSQL では、こう書くと自動で増えていきます。
+\`\`\`
+id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+\`\`\`
+書き方は、データベースの種類で少し違います。
+
+## 親を消したら、子はどうなる?
+飼い主を消そうとしても、ペットがいれば断られます。一緒に消したいなら、\`REFERENCES owners(id) ON DELETE CASCADE\` と書きます。便利ですが、思わぬものまで消えることがあるので、慎重に使います。
+
+SQLite では、最初は外部キーの確認が止まっています。\`PRAGMA foreign_keys = ON;\` で動かします。
+
+## やってみよう
+1. owners と pets を作る
+2. いない飼い主の番号で INSERT して、エラーを読む
+3. 本のレビューの表に、どんな列と型が必要か書き出す
+
 ! 日付を文字列で入れると、\`2026/1/5\` と \`2026-01-05\` が混ざり、並べ替えも計算もできなくなります。
 
 ? 「〒060-0001」を入れる列は、何型?
@@ -181,7 +413,9 @@ console.log(Number("0123"));
 
 * 主キーは自分の番号、外部キーは相手の番号
 * 計算しない番号は、文字列`);
-lesson('b4-2b', `テーブルどうしの関係には、形があります。
+lesson('b4-2b', `アプリを作り始めるとき、最初に悩むのが「どんな表を作ればいい?」です。登場するものどうしが「1対多」か「多対多」かを見分けられれば、表の形は自然に決まります。
+
+テーブルどうしの関係には、形があります。
 
 ## 1対多
 1人の飼い主が、何匹もペットを飼う。1匹の飼い主は1人。
@@ -209,6 +443,70 @@ students          clubs            members(中間テーブル)
 
 中間テーブルでは、2つの列の**組**を主キーにすると、同じ組の二重登録を防げます。
 
+## 見分け方:両側から聞く
+飼い主とペットなら、
+1. 「1人の飼い主に、ペットは何匹?」→ 何匹も
+2. 「1匹のペットに、飼い主は何人?」→ 1人
+
+片方だけ「何人も」なら1対多です。
+
+生徒と部活なら、
+1. 「1人の生徒が、いくつ入れる?」→ いくつも
+2. 「1つの部活に、何人いる?」→ 何人も
+
+両方「いくつも」なら多対多で、間の表が必要です。
+
+## 練習
+- ブログの記事とコメント → 1つの記事にコメントは何個も、1つのコメントは1つの記事 → 1対多(comments に article_id)
+- 記事とタグ → 両方いくつも → 多対多(間に article_tags)
+- 人とパスポート → 1対1(片方に、もう片方の番号を置けばよい)
+
+## 中間テーブルを作る
+\`\`\`
+CREATE TABLE members (
+  student_id INTEGER NOT NULL REFERENCES students(id),
+  club_id    INTEGER NOT NULL REFERENCES clubs(id),
+  joined_on  DATE,
+  PRIMARY KEY (student_id, club_id)
+);
+\`\`\`
+
+~ student_id と club_id :: 2つの外部キー。左右の表を結ぶ橋
+~ joined_on :: 組についての情報
+~ PRIMARY KEY (student_id, club_id) :: 2つの組み合わせで、重ならない
+
+## 使ってみる
+「はるの入っている部活」は、2回 JOIN します。
+\`\`\`
+SELECT clubs.name
+FROM members
+JOIN clubs    ON clubs.id = members.club_id
+JOIN students ON students.id = members.student_id
+WHERE students.name = 'はる';
+
+ 茶道
+ 陸上
+\`\`\`
+
+入部、退部は、members の行を足したり消したりするだけです。
+\`\`\`
+INSERT INTO members (student_id, club_id) VALUES (2, 1);
+DELETE FROM members WHERE student_id = 1 AND club_id = 2;
+\`\`\`
+
+## 図にしておく
+設計するときは、四角と線で書いてみます。「多」の側に印をつけます。
+\`\`\`
+students ──< members >── clubs
+\`\`\`
+\`<\` の開いているほうが「多」です。このような図を**ER図**と言います。
+
+## やってみよう
+料理のレシピのアプリを考えます。
+1. 「レシピ」「材料」「作った人」の関係を、両側から聞いて決める
+2. 必要な表と、外部キーを書き出す
+3. 「材料の量(200g など)」は、どの表に置く?(ヒント:レシピと材料の組についての情報です)
+
 ! 1つの列に \`"茶道,陸上"\` とカンマで詰めこむと、検索も集計もとても面倒になります。
 
 ? 「映画」と「出演者」の関係は?
@@ -216,7 +514,9 @@ students          clubs            members(中間テーブル)
 
 * 1対多は「多」の側に外部キー
 * 多対多は、間に表を作る`);
-lesson('b4-2c', `**正規化**は、同じ情報を何か所にも書かないように、テーブルを分けることです。
+lesson('b4-2c', `友だちの住所を、年賀状のリスト、誕生日のリスト、連絡網の3か所に書いていたら、引っ越しのたびに3か所を直すことになります。1か所だけ忘れると、どれが正しいのかわからなくなりますね。
+
+**正規化**は、同じ情報を何か所にも書かないように、テーブルを分けることです。
 
 ## 分ける前
 \`\`\`
@@ -247,6 +547,65 @@ shops                         rentals
 
 これは重複ではなく、残すべき記録です。
 
+## 困ることが3つある
+分ける前の \`rentals\` では、
+1. **変えるとき**:東店の電話を、2行とも直さないといけない
+2. **足すとき**:貸出のない新しい店を、登録できない
+3. **消すとき**:西店の貸出を消すと、西店の電話番号まで消える
+
+表を分けると、3つとも解決します。
+
+## 分ける手順
+1. 同じ値がくり返し出ている列を探す → shop_name、shop_tel
+2. 「それは何についての情報?」と聞く → 店について
+3. 店の表を作り、番号をつける
+4. 元の表には、番号だけを残す(shop_id)
+
+## 元の形に戻して見る
+\`\`\`
+SELECT rentals.id, shops.name, shops.tel, rentals.item
+FROM rentals
+JOIN shops ON shops.id = rentals.shop_id;
+\`\`\`
+分けても、見るときは1つにつなげられます。
+
+## 1つのマスに、1つの値
+\`\`\`
+× id | name | tags
+   1 | カレー | '辛い,夏,簡単'
+
+○ recipe_tags
+   recipe_id | tag
+   1         | 辛い
+   1         | 夏
+   1         | 簡単
+\`\`\`
+左だと、「夏のレシピ」を探すのも、「夏」だけを消すのも大変です。
+
+## 注文の値段の例
+\`\`\`
+items                     order_items
+ id | name   | price      order_id | item_id | price | count
+  5 | カップ | 1200              9 |       5 |  1000 |     2
+\`\`\`
+
+今は1200円ですが、9番の注文のときは1000円でした。だから、注文のほうにも price を持ちます。「**あとから変わっても、変えてはいけないもの**」は写しておく、と覚えましょう。
+
+## 練習
+次の表を、分けてみましょう。
+\`\`\`
+lessons
+ id | teacher | teacher_mail | subject
+  1 | 森先生  | mori@…       | 算数
+  2 | 森先生  | mori@…       | 理科
+\`\`\`
+
+teachers(id、name、mail)と、lessons(id、teacher_id、subject)に分けられます。
+
+## やってみよう
+1. 自分の持っている表(家計簿など)で、くり返し出てくる言葉を探す
+2. 分けるなら、どんな表になるか書いてみる
+
 ! 何でも分ければよいわけではありません。分けすぎると、毎回たくさんの JOIN が必要になります。
 
 ? 注文に「届け先の住所」をコピーして残すのは、よいこと?
@@ -254,7 +613,9 @@ shops                         rentals
 
 * 同じ情報は1か所だけに書く
 * 「そのときの値」は、別の情報として残す`);
-lesson('b4-3a', `100万行のテーブルから、ある1人を探すとします。印がなければ、DBは**先頭から全部**見ていきます。
+lesson('b4-3a', `辞書で「さくら」を引くとき、1ページ目から順にめくる人はいません。あいうえお順に並んでいるので、見当をつけて開けます。データベースにも、この「並んだ目次」を作ってあげます。
+
+100万行のテーブルから、ある1人を探すとします。印がなければ、DBは**先頭から全部**見ていきます。
 
 **インデックス**は、探すための目印です。電話帳が名前の順に並んでいるから、すぐに引けるのと同じです。
 
@@ -279,6 +640,59 @@ CREATE INDEX idx_users_email ON users (email);
 
 だから、必要な列だけにします。行が数百件なら、なくても十分に速いです。
 
+## どれくらい違う?
+100万行から1人を探すとき、
+\`\`\`
+目次なし:多ければ 1,000,000 行を見る
+目次あり:約 20 回の比較で見つかる
+\`\`\`
+
+半分ずつしぼっていくからです。100万を半分、また半分…と20回くり返すと、1になります。
+
+## 1つずつ読む
+~ CREATE INDEX :: 目次を作る
+~ idx_users_email :: 目次の名前。「表_列」がわかるようにつける
+~ ON users (email) :: users の、email の列について
+
+いらなくなったら \`DROP INDEX idx_users_email;\` で消せます。データそのものは消えません。
+
+## 使われているか確かめる
+SQLの前に \`EXPLAIN\` をつけると、「どうやって探すか」を教えてくれます。
+\`\`\`
+EXPLAIN SELECT * FROM users WHERE email = 'hana@example.com';
+
+目次なし: Seq Scan on users          ← 先頭から全部
+目次あり: Index Scan using idx_users_email   ← 目次を使う
+\`\`\`
+(PostgreSQL の例です。行が少ないと、目次があっても全部見るほうを選ぶことがあります)
+
+## 2つの列の目次
+\`\`\`
+CREATE INDEX idx_orders_customer_date ON orders (customer_id, ordered_at);
+\`\`\`
+「この客の注文を、新しい順に」のような検索に効きます。電話帳が「名字 → 名前」の順に並んでいるのと同じで、**左の列から**使います。ordered_at だけで探すときには、あまり役に立ちません。
+
+## 重ならないことも守れる
+\`\`\`
+CREATE UNIQUE INDEX idx_users_email ON users (email);
+\`\`\`
+同じメールアドレスの2人目を、断ってくれます。
+
+## つける順番の考え方
+1. まず、つけずに作る
+2. 遅い画面が出てきたら、そのSQLを調べる
+3. WHERE や ON の列に、目次をつける
+4. もう一度測って、速くなったか確かめる
+
+外部キーの列は、JOIN でよく使うので、最初からつけておいてもよいでしょう。
+
+## やってみよう
+次のSQLを速くするには、どの列に目次をつけますか?
+1. \`SELECT * FROM posts WHERE user_id = 8;\`
+2. \`SELECT * FROM posts ORDER BY created_at DESC LIMIT 20;\`
+
+(1は user_id、2は created_at)
+
 ! \`LIKE '%花%'\` のような「途中に含む」検索では、普通のインデックスはあまり役に立ちません。電話帳で「名前の途中に"田"がつく人」を探すようなものです。
 
 ? 注文の表で「ある客の注文一覧」をよく表示します。どの列につける?
@@ -286,7 +700,9 @@ CREATE INDEX idx_users_email ON users (email);
 
 * 全部を見なくても探せる目印
 * 読むのは速く、書くのは遅くなる`);
-lesson('b4-3b', `**トランザクション**は、いくつかの操作を「**全部やるか、全部やらないか**」の1組にする仕組みです。
+lesson('b4-3b', `銀行の振り込みを考えてみましょう。Aさんの口座から引いて、Bさんの口座に足す。もし、引いたところで停電したら? お金が消えてしまいます。そうならないための仕組みです。
+
+**トランザクション**は、いくつかの操作を「**全部やるか、全部やらないか**」の1組にする仕組みです。
 
 ポイントで商品を交換する処理を考えます。
 1. ポイントを 500 減らす
@@ -319,6 +735,69 @@ try {
 }
 \`\`\`
 
+## うまくいったときと、途中で止まったとき
+\`\`\`
+うまくいった            途中で失敗した
+BEGIN                   BEGIN
+ポイントを減らす ○      ポイントを減らす ○
+記録を作る ○           記録を作る ×(エラー)
+COMMIT → 両方が確定     ROLLBACK → 減らしたのも、なかったことに
+\`\`\`
+
+## 1つずつ読む
+~ BEGIN; :: ここから1組。まだ確定しない
+~ points = points - 500 :: 今のポイントから500を引いた値にする
+~ INSERT INTO exchanges … :: 交換の記録を足す
+~ COMMIT; :: まとめて確定する
+
+## プログラムの例を、もう少しくわしく
+\`\`\`
+const client = await pool.connect();
+try {
+  await client.query("BEGIN");
+  const r = await client.query(
+    "UPDATE members SET points = points - 500 WHERE id = $1 AND points >= 500",
+    [memberId]
+  );
+  if (r.rowCount === 0) throw new Error("ポイントが足りません");
+  await client.query("INSERT INTO exchanges (member_id, item) VALUES ($1, $2)", [memberId, item]);
+  await client.query("COMMIT");
+} catch (e) {
+  await client.query("ROLLBACK");
+  throw e;
+} finally {
+  client.release();
+}
+\`\`\`
+
+~ pool.connect() :: 接続を1本借りる。1組の操作は、**同じ接続**でしないといけない
+~ AND points >= 500 :: 足りるときだけ減らす
+~ r.rowCount === 0 :: 変わった行がない=足りなかった
+~ client.release() :: 借りた接続を、必ず返す
+
+\`db.query\` が毎回別の接続を使うもの(プール)だと、BEGIN と UPDATE が別々の接続になり、1組になりません。
+
+## 必要な場面、いらない場面
+- 必要:注文と在庫を減らす、送る側と受け取る側、親と子を一緒に作る
+- いらない:1つの表に1行足すだけ、読むだけ
+
+「**途中で止まったら、つじつまが合わなくなるか?**」と考えます。
+
+## ORM なら
+多くのORMに、専用の書き方があります。Prisma の例です。
+\`\`\`
+await prisma.$transaction(async (tx) => {
+  await tx.member.update({ … });
+  await tx.exchange.create({ … });
+});
+\`\`\`
+中でエラーが起きると、自動で ROLLBACK されます。
+
+## やってみよう
+1. members の表を作り、\`BEGIN;\` のあとにポイントを減らす
+2. \`SELECT\` で減っているのを見てから、\`ROLLBACK;\` する
+3. もう一度 \`SELECT\` して、戻っているのを確かめる
+
 ! COMMIT したあとは、ROLLBACK では戻せません。
 
 ? ブログの記事を1つ保存するだけの処理に、必要?
@@ -326,7 +805,9 @@ try {
 
 * 全部成功か、全部なかったことに
 * 確定は COMMIT、取り消しは ROLLBACK`);
-lesson('b4-3c', `**N+1問題**は、気づかないうちにSQLを大量に実行してしまう、よくある失敗です。
+lesson('b4-3c', `自分のPCで10件のデータなら、一瞬で表示されます。公開して1000件になったら、開くのに10秒。コードは変えていないのに。その原因で、とても多いのがこの問題です。
+
+**N+1問題**は、気づかないうちにSQLを大量に実行してしまう、よくある失敗です。
 
 買い物で考えます。10品を買うのに、1品ごとに家と店を往復したら大変です。メモにまとめて、1回で買うほうが早いですね。
 
@@ -357,6 +838,82 @@ SELECT * FROM members WHERE team_id IN (1, 2, 3, 4);
 
 ORMなら、「関連するものも一緒に」という指定(Prismaの \`include\` など)で、まとめて取ってくれます。
 
+## 何が起きているかを見る
+チームが3つのとき、データベースにはこう届いています。
+\`\`\`
+SELECT * FROM teams;                          -- 1回目
+SELECT * FROM members WHERE team_id = 1;      -- 2回目
+SELECT * FROM members WHERE team_id = 2;      -- 3回目
+SELECT * FROM members WHERE team_id = 3;      -- 4回目
+\`\`\`
+
+1回に5ミリ秒かかるとすると、
+\`\`\`
+チーム 3 → 4回     →  0.02秒
+チーム 1000 → 1001回 →  約5秒
+\`\`\`
+1つ1つは速くても、回数で遅くなります。
+
+## 直したコード(まとめて取る)
+\`\`\`
+const teams = await getTeams();
+const ids = teams.map(t => t.id);
+const members = await db.query(
+  "SELECT * FROM members WHERE team_id = ANY($1)", [ids]
+);
+
+for (const t of teams) {
+  t.members = members.rows.filter(m => m.team_id === t.id);
+}
+\`\`\`
+
+~ teams.map(t => t.id) :: 番号だけを集める。[1, 2, 3]
+~ team_id = ANY($1) :: この中のどれか、という意味(PostgreSQL の書き方)
+~ 繰り返しの中 :: もう await がない。手元のデータから選ぶだけ
+
+## グループ分けを1回で
+チームが多いときは、先に分けておくと、もっと速くなります。
+\`\`\`
+const members = [
+  { name: "はる", team_id: 1 },
+  { name: "なつ", team_id: 2 },
+  { name: "あき", team_id: 1 },
+];
+const byTeam = {};
+for (const m of members) {
+  (byTeam[m.team_id] ??= []).push(m.name);
+}
+console.log(byTeam);
+=> { '1': [ 'はる', 'あき' ], '2': [ 'なつ' ] }
+\`\`\`
+
+\`??=\` は「まだなければ、右の値を入れる」です。
+
+## 見つけ方
+1. ORM やデータベースの設定で、実行されたSQLを表示する
+2. 画面を1回開く
+3. 同じ形のSQLが、番号だけ変えてずらっと並んでいないか見る
+
+## ORM での例
+\`\`\`
+// N+1 になる
+const teams = await prisma.team.findMany();
+for (const t of teams) {
+  t.members = await prisma.member.findMany({ where: { teamId: t.id } });
+}
+
+// まとめて取る
+const teams = await prisma.team.findMany({ include: { members: true } });
+\`\`\`
+
+## 似た問題:APIでも起きる
+画面から、1件ごとに \`fetch\` をくり返すのも同じです。一覧のAPIに、必要な情報を最初から入れておきましょう。
+
+## やってみよう
+1. 自分のコードで、\`for\` の中の \`await\` を探す
+2. それは、まとめて頼めるものか考える
+3. 100件のデータを入れて、直す前と後の時間を比べる
+
 ! 目印は「**繰り返しの中に、DBへの await がある**」ことです。見つけたら、外に出せないか考えます。
 
 ? 商品が200件の一覧で、1件ごとに店の名前を取りに行っていました。SQLは何回?
@@ -364,7 +921,9 @@ ORMなら、「関連するものも一緒に」という指定(Prismaの \`incl
 
 * 1 + N 回になっていないかを見る
 * JOIN か IN (…) で、まとめて取る`);
-lesson('b4-4a', `PostgreSQLなどのDBは、手元のPCでも動かせます。よく使われるのが**Docker**です(詳しくは「インフラ」で学びます)。
+lesson('b4-4a', `ここまでは、練習用のサイトやアプリでSQLを試してきました。自分のサーバーのプログラムから使うために、本格的なデータベースを自分のPCで動かしてみましょう。
+
+PostgreSQLなどのDBは、手元のPCでも動かせます。よく使われるのが**Docker**です(詳しくは「インフラ」で学びます)。
 
 \`\`\`
 docker run --name mydb -e POSTGRES_PASSWORD=secret \\
@@ -396,6 +955,71 @@ postgres://hana:secret@db.example.com:5432/library
 
 この1行に秘密が入っているので、コードではなく \`.env\` に置きます。
 
+## 2つの始め方
+- **SQLite**:ファイル1つで動く。準備がいらない。まず試すならこれ
+- **PostgreSQL**:仕事でよく使われる。Docker で動かすのが簡単
+
+## docker run を1つずつ読む
+先に「Docker Desktop」を入れて、起動しておきます。
+~ docker run :: 箱(コンテナ)を1つ動かす
+~ --name mydb :: 箱の名前
+~ -e POSTGRES_PASSWORD=secret :: 環境変数を渡す。ここではパスワード
+~ -p 5432:5432 :: 左が自分のPC、右が箱の中の窓口
+~ -v mydata:/var/lib/postgresql/data :: データを、箱の外の mydata に残す
+~ -d :: 裏で動かし続ける
+~ postgres:17 :: 使うイメージと版
+
+## 中に入って、確かめる
+\`\`\`
+docker exec -it mydb psql -U postgres
+\`\`\`
+\`\`\`
+postgres=# SELECT 1 + 1;
+postgres=# \\dt        ← 表の一覧
+postgres=# \\q         ← 終わる
+\`\`\`
+
+## 止める、また動かす
+\`\`\`
+docker stop mydb
+docker start mydb
+docker ps -a
+\`\`\`
+\`docker run\` は、最初の1回だけです。2回目からは \`start\` です。
+
+## Node.js からつなぐ
+\`\`\`
+npm install pg
+\`\`\`
+\`\`\`
+# .env
+DATABASE_URL=postgres://postgres:secret@localhost:5432/postgres
+\`\`\`
+\`\`\`
+import pg from "pg";
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+
+const r = await pool.query("SELECT 1 + 1 AS answer");
+console.log(r.rows);   // [ { answer: 2 } ]
+await pool.end();
+\`\`\`
+
+~ new pg.Pool( … ) :: 接続をいくつか用意しておく入れ物
+~ r.rows :: 結果の行の配列
+~ pool.end() :: 使い終わったら閉じる。サーバーなら、ずっと開いたままでよい
+
+## よくあるエラー
+- \`ECONNREFUSED\` → 動いていないか、ポートがちがう。\`docker ps\` を見る
+- \`password authentication failed\` → パスワードがちがう
+- \`database "library" does not exist\` → その名前のDBを、まだ作っていない
+- \`relation "books" does not exist\` → 表がない。作り忘れか、別のDBにつながっている
+- \`port is already allocated\` → 5432番を、もう別のものが使っている
+
+## やってみよう
+1. PostgreSQL を動かし、中に入って books の表を作る
+2. Node.js から \`SELECT\` して、表示する
+3. \`docker stop\` と \`docker start\` のあとも、データが残っているか見る
+
 ! 「接続を拒否された(ECONNREFUSED)」と出たら、DBが動いているか、ポートの番号が合っているかを見ます。パスワードのまちがいなら、別のメッセージになります。
 
 ? \`mysql://app:pw@localhost:3306/blog\` のDB名は?
@@ -403,7 +1027,9 @@ postgres://hana:secret@db.example.com:5432/library
 
 * Dockerなら、同じ版をすぐ用意して、すぐ消せる
 * 接続にはホスト・ポート・ユーザー・パスワード・DB名`);
-lesson('b4-4b', `**ORM**は、プログラムの書き方とSQLの間に立つ**通訳**です。JavaScriptなら Prisma や Drizzle が有名です。
+lesson('b4-4b', `SQLを文字で書くと、列の名前を打ちまちがえても、動かすまで気づけません。いつものJavaScriptの書き方で頼めて、まちがいも教えてくれるのが ORM です。
+
+**ORM**は、プログラムの書き方とSQLの間に立つ**通訳**です。JavaScriptなら Prisma や Drizzle が有名です。
 
 \`\`\`
 // SQL
@@ -433,6 +1059,69 @@ await prisma.book.findMany({
 
 Prismaなら \`new PrismaClient({ log: ["query"] })\` で、作られたSQLを表示できます。ときどき見て、「これを頼んだのか」と確かめるくせをつけると、とても力がつきます。
 
+## 名前の意味
+ORM は Object-Relational Mapping の略です。「オブジェクト」と「リレーショナルDBの表」を対応づける、という意味です。
+\`\`\`
+表 books の1行     ⇔  { id: 1, title: "海の本", price: 900 }
+\`\`\`
+
+## 1つずつ読む
+~ prisma.book :: books の表について
+~ .findMany({ … }) :: 条件に合うものを、全部取る
+~ where: { price: { lte: 1000 } } :: WHERE price <= 1000
+~ orderBy: { title: "asc" } :: ORDER BY title
+~ await :: 結果は、オブジェクトの配列
+
+## 表の形を書いておく
+Prisma では、\`schema.prisma\` というファイルに、表の形を書きます。
+\`\`\`
+model Book {
+  id     Int     @id @default(autoincrement())
+  title  String
+  price  Int
+  memo   String?
+}
+\`\`\`
+
+~ Int と String :: 整数と文字
+~ @id :: 主キー
+~ @default(autoincrement()) :: 番号を自動で増やす
+~ String? :: なくてもよい。TypeScript と同じ \`?\`
+
+このファイルから、型と、データベースの表の両方が作られます。
+
+## CRUD を並べる
+\`\`\`
+await prisma.book.create({ data: { title: "空の本", price: 700 } });
+await prisma.book.findUnique({ where: { id: 1 } });
+await prisma.book.update({ where: { id: 1 }, data: { price: 1000 } });
+await prisma.book.delete({ where: { id: 2 } });
+\`\`\`
+
+SQLの4つの命令と、1つずつ対応しています。
+
+## どれを使えばいい?
+- **Prisma**:説明が多く、始めやすい
+- **Drizzle**:SQLに近い書き方。SQLの勉強にもなる
+- **そのままSQL**(pg など):仕組みがよくわかる
+
+最初に少しSQLをそのまま書き、面倒さを感じてからORMを使うと、ありがたみも、中で何をしているかもわかります。
+
+## 複雑なものは、SQLで書ける
+\`\`\`
+const rows = await prisma.$queryRaw\`
+  SELECT shop, SUM(people) AS total FROM visits GROUP BY shop
+\`;
+\`\`\`
+この書き方なら、\`\${ }\` で入れた値は、安全な形で渡されます。
+
+## やってみよう
+次のSQLを、Prisma の形にしてみましょう。
+1. \`SELECT * FROM books WHERE price < 500;\`
+2. \`INSERT INTO books (title, price) VALUES ('森の本', 800);\`
+
+(1は \`findMany({ where: { price: { lt: 500 } } })\`、2は \`create({ data: { title: "森の本", price: 800 } })\`)
+
 ! ORMを使っても、インデックスやテーブル設計のことは、自分で考えます。通訳は、設計まではしてくれません。
 
 ? \`where: { stock: { gt: 0 } }\` は、SQLだと?
@@ -440,7 +1129,9 @@ Prismaなら \`new PrismaClient({ log: ["query"] })\` で、作られたSQLを�
 
 * ORMは、プログラムの書き方でDBを使う通訳
 * 作られたSQLを読めると、遅い原因に気づける`);
-lesson('b4-4c', `開発を続けると、「会員に電話番号の列を足したい」のように、テーブルの形が変わります。手元のDBに直接 \`ALTER TABLE\` を打つと、本番や、ほかの人のDBは古いままです。
+lesson('b4-4c', `コードの変更は、Gitで仲間に伝わります。では、「表に列を足した」という変更は? データベースの中身はGitに入りません。だから、変更を**ファイルにして**伝えます。
+
+開発を続けると、「会員に電話番号の列を足したい」のように、テーブルの形が変わります。手元のDBに直接 \`ALTER TABLE\` を打つと、本番や、ほかの人のDBは古いままです。
 
 **マイグレーション**は、形の変更を**ファイルに残して**、順番に実行する仕組みです。DBの形の、Gitのようなものです。
 
@@ -464,6 +1155,61 @@ DBには「どこまで実行したか」の記録が残ります。新しい人
 
 まだ自分の手元でしか実行していないなら、作り直しても大丈夫です。
 
+## もし、なかったら
+1. あなたが手元のDBに \`tel\` の列を足して、それを使うコードを書いた
+2. push して、本番に公開した
+3. 本番のDBには \`tel\` がない → \`column "tel" does not exist\` で、サイトが止まった
+
+コードと、DBの形は、いつも**一緒に**変わる必要があります。
+
+## 1つずつ読む
+~ 001_、002_ :: 実行する順番
+~ create_members :: 何をするか、わかる名前
+~ ALTER TABLE members :: members の表の形を変える
+~ ADD COLUMN tel TEXT :: tel という文字の列を足す
+
+DBの中には、済んだものの記録があります。
+\`\`\`
+migrations(DBの中の表)
+ 001_create_members        済み
+ 002_add_tel_to_members    済み
+\`\`\`
+003 があれば、003 だけを実行します。
+
+## Prisma での流れ
+1. \`schema.prisma\` を書きかえる(\`tel String?\` を足す)
+2. \`npx prisma migrate dev --name add_tel\`
+   - SQLのファイルが作られ、手元のDBに実行される
+3. できたファイルを、コードと**一緒に** commit する
+4. 本番では \`npx prisma migrate deploy\` で、まだの分だけ実行する
+
+## 列を足すときの注意
+すでに100人の会員がいる表に、\`NOT NULL\` の列を足そうとすると、「今いる100人の値は?」と断られます。
+\`\`\`
+ALTER TABLE members ADD COLUMN rank TEXT NOT NULL DEFAULT 'normal';
+\`\`\`
+\`DEFAULT\` で最初の値を決めるか、空を許すようにします。
+
+## 直したいとき
+\`\`\`
+002_add_tel_to_members.sql       ← 触らない
+003_rename_tel_to_phone.sql      ← 新しく足す
+\`\`\`
+\`\`\`
+ALTER TABLE members RENAME COLUMN tel TO phone;
+\`\`\`
+
+## 安全に列をなくす順番
+公開中のアプリでは、使っている列を急に消すと止まります。
+1. その列を使わないコードを、先に公開する
+2. 問題がないのを確かめる
+3. あとから、列を消すマイグレーションを実行する
+
+## やってみよう
+1. \`migrations\` フォルダを作り、001 と 002 を自分で書く
+2. 空のDBに、順番に実行する
+3. まちがいを直す 003 を足す
+
 ! 列を消すマイグレーションは、中のデータも消えます。本番で実行する前に、バックアップを取ります。
 
 ? 新しくチームに入った人のDBは空です。どうする?
@@ -471,7 +1217,9 @@ DBには「どこまで実行したか」の記録が残ります。新しい人
 
 * 形の変更を、順番にファイルに残す
 * 実行済みを直すときは、新しいファイルを足す`);
-lesson('b4-5a', `表の形ではないDBを、まとめて**NoSQL**と言います。いくつか種類があります。
+lesson('b4-5a', `ここまで学んできた表の形のデータベースのほかにも、いろいろな形のものがあります。名前をよく聞くので、「何が違って、いつ使うのか」だけ知っておきましょう。今すぐ使えなくても大丈夫です。
+
+表の形ではないDBを、まとめて**NoSQL**と言います。いくつか種類があります。
 
 - **ドキュメント型**(MongoDB など):JSONのような形で、1件ずつしまう
 - **キーと値**(Redis など):名前と値の組。とても速い
@@ -493,6 +1241,68 @@ lesson('b4-5a', `表の形ではないDBを、まとめて**NoSQL**と言いま�
 
 ほとんどのアプリはこちらで作れます。迷ったら、リレーショナルから始めましょう。PostgreSQLには、JSONをそのまま入れられる型もあります。
 
+## 同じデータを、2つの形で
+注文1件を、しまってみます。
+
+リレーショナル:3つの表に分ける
+\`\`\`
+orders       1 | はる | 2026-05-01
+order_items  1 | カップ | 2
+order_items  1 | 皿    | 1
+\`\`\`
+
+ドキュメント型:1つにまとめる
+\`\`\`
+{
+  "_id": 1,
+  "customer": "はる",
+  "date": "2026-05-01",
+  "items": [
+    { "name": "カップ", "count": 2 },
+    { "name": "皿", "count": 1 }
+  ]
+}
+\`\`\`
+
+下は、JOIN なしで1回で取り出せます。一方、「カップが全部で何個売れたか」のように、注文をまたいで調べるのは、上のほうが得意です。
+
+## 名前の対応
+- テーブル ⇔ コレクション
+- 行 ⇔ ドキュメント
+- 列 ⇔ フィールド
+
+## 頼み方の例(MongoDB)
+\`\`\`
+await db.collection("orders").find({ customer: "はる" }).toArray();
+await db.collection("orders").insertOne({ customer: "なつ", items: [] });
+\`\`\`
+SQLではなく、オブジェクトで条件を伝えます。
+
+## キーと値の例(Redis)
+\`\`\`
+SET ranking:today "[…]" EX 60
+GET ranking:today
+\`\`\`
+「この名前で、これを60秒だけ覚えておいて」。とても速いので、一時的に置いておくものに向いています。あとの「キャッシュ」のレッスンで、くわしく出てきます。
+
+## ほかの種類
+- 検索専用(Elasticsearch など):文章から言葉を探す
+- 時系列:センサーの値のように、時間順にたまり続けるもの
+
+大きなサービスでは、リレーショナルを中心に、得意な所だけほかのものを組み合わせます。
+
+## 迷ったときの質問
+1. 「だれの」「どの」という、つながりが多い? → リレーショナル
+2. まちがいが許されない(お金、在庫)? → リレーショナル
+3. 1件ごとに形がまるで違う? → ドキュメント型も候補
+4. すぐ消えてもよく、とにかく速く? → Redis など
+
+## やってみよう
+次のものに、どれが向いているか考えましょう。
+1. 病院の予約
+2. サイトの「今見ている人の数」
+3. アプリごとに項目の違う、設定の保存
+
 ! 「NoSQLのほうが新しいから、よい」ではありません。向き不向きの違いです。
 
 ? 図書館の「本・会員・貸出」を管理するなら?
@@ -500,7 +1310,9 @@ lesson('b4-5a', `表の形ではないDBを、まとめて**NoSQL**と言いま�
 
 * ドキュメント型は、項目が違うデータも入れやすい
 * 関係が多いデータやお金は、リレーショナル`);
-lesson('b4-5b', `DBは壊れることがあります。機械の故障だけでなく、\`WHERE\` を忘れた DELETE のような、人のまちがいもあります。
+lesson('b4-5b', `スマホをなくして、写真が全部消えた。考えただけでつらいですね。サービスのデータなら、使っている人全員の分です。「もしも」の日のために、写しを取っておきます。
+
+DBは壊れることがあります。機械の故障だけでなく、\`WHERE\` を忘れた DELETE のような、人のまちがいもあります。
 
 - **バックアップ**:写しを取っておくこと
 - **リストア**:写しから元に戻すこと
@@ -521,6 +1333,50 @@ psql library_test < backup.sql      # 別のDBに戻してみる
 たとえば、毎週日曜に取っていて、水曜に壊れたら、戻せるのは日曜の状態まで。3日分が失われます。
 
 だから、間隔は「**どこまでなら、失ってもよいか**」から決めます。お店の注文なら1日分でも困るので、もっと短く取るか、変更を記録し続ける仕組みを使います。
+
+## 1つずつ読む
+~ pg_dump library :: library というDBの中身を、全部SQLとして書き出す
+~ > backup.sql :: 画面に出すかわりに、ファイルに入れる
+~ psql library_test :: library_test という**別の**DBに
+~ < backup.sql :: ファイルの中身を流し込む
+
+できた \`backup.sql\` を開くと、\`CREATE TABLE\` や、データが並んでいます。表を一から作り直す、手順書のようなものです。
+
+## 名前に日付をつける
+\`\`\`
+pg_dump library > backup-2026-05-01.sql
+\`\`\`
+同じ名前にすると、前のものが消えてしまいます。
+
+## 戻す練習の手順
+1. 練習用の、空のDBを作る
+2. そこへ戻す
+3. 件数を、元のDBと比べる(\`SELECT COUNT(*) FROM members;\`)
+4. かかった時間を書いておく(本番で「あと何分で直ります」と言えるように)
+5. 手順をファイルに残す
+
+**本番のDBに向けて練習しない**よう、つなぐ先を必ず確かめます。
+
+## どこまで失うか、いつ直るか
+2つの数字で考えます。
+- どこまで失ってよい?:1日に1回なら、最大で1日分
+- いつまでに直す?:戻すのに2時間かかるなら、2時間は止まる
+
+個人のブログなら1日1回で十分かもしれません。お店の注文なら、数分前まで戻せる仕組みが必要です。
+
+## 自分でしなくてもよい方法
+Supabase や AWS の RDS など、データベースを貸してくれるサービスには、自動でバックアップを取る機能があります。無料の範囲では、ついていないこともあるので、確かめておきましょう。
+
+## バックアップにも秘密が入っている
+中身は、会員の情報そのものです。だれでも見られる場所に置いたり、GitHubに載せたりしてはいけません。\`.gitignore\` に \`*.sql\` を足すときは、マイグレーションのファイルまで無視しないように、場所を分けます。
+
+## 3つ目の写し
+よく言われるのが「3-2-1」です。写しを**3つ**、**2種類**の場所に、そのうち**1つ**は離れた所に置きます。
+
+## やってみよう
+1. 練習用のDBを \`pg_dump\` で書き出し、中を見る(SQLite なら、ファイルをコピーするだけ)
+2. 表を1つ消す
+3. 別のDBに戻して、データがあるのを確かめる
 
 ! 消してはいけないデータを、まちがえて消しても、すぐに次のバックアップで上書きされると戻せません。何日分か残しておきます。
 

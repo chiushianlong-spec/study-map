@@ -1,5 +1,7 @@
 // レッスン。書き方は app.js の lessonHtml() を参照(## 見出し / - 箇条書き / ! 注意 / ? 考えてみよう / = その答え / * 覚えること)
-lesson('f4-1a', `TypeScriptは、JavaScriptに**型**を足した言語です。型は、箱に貼る「ここには数だけを入れます」という札です。違うものを入れようとすると、動かす前に教えてくれます。
+lesson('f4-1a', `JavaScriptでは、数の入るはずの変数に文字を入れても、何も言われません。動かして初めて「あれ?」となります。TypeScript は、書いている途中で「そこは数のはずですよ」と教えてくれます。JavaScriptの知識は、そのまま全部使えます。
+
+TypeScriptは、JavaScriptに**型**を足した言語です。型は、箱に貼る「ここには数だけを入れます」という札です。違うものを入れようとすると、動かす前に教えてくれます。
 
 \`\`\`
 const title: string = "海の本";
@@ -29,6 +31,50 @@ cat.weight = "重い";   // エラー:number に文字列は入らない
 cat.color = "白";      // エラー:型に color がない
 \`\`\`
 
+## 1つずつ読む
+~ const title :: title という変数を作る。ここまでは JavaScript と同じ
+~ : string :: 「入るのは文字列です」という札。ここが TypeScript
+~ = "海の本" :: 中身
+
+## 試す準備
+一番簡単なのは、公式サイトの「TypeScript Playground」(\`typescriptlang.org/play\`)です。ブラウザだけで試せます。
+自分のPCなら、\`npm create vite@latest\` で \`TypeScript\` を選びます。ファイルの名前は \`.js\` ではなく \`.ts\` です。
+
+## 動くまでの流れ
+\`\`\`
+main.ts(書く)→ 型のチェック → 型を消す → main.js(動く)
+\`\`\`
+
+ブラウザは TypeScript を読めないので、型を消した JavaScript に変えてから動かします。
+
+## エラーを読む
+\`\`\`
+const pages: number = "120";
+\`\`\`
+\`\`\`
+Type 'string' is not assignable to type 'number'.
+\`\`\`
+
+~ Type 'string' :: 文字列という型は
+~ is not assignable to :: 〜に入れることができません
+~ type 'number' :: 数という型に
+
+「入れようとしたもの」が先、「入れる場所」があとです。この形のエラーが、一番よく出ます。
+
+## オブジェクトの配列
+\`\`\`
+const cats: { name: string; age: number }[] = [
+  { name: "たま", age: 3 },
+  { name: "みけ", age: 5 },
+];
+\`\`\`
+最後の \`[]\` が「〜の配列」です。長いので、次のレッスンで名前をつけます。
+
+## やってみよう
+1. Playground で、上の \`title\`、\`pages\`、\`sold\` を打つ
+2. \`pages\` に文字を入れて、出たエラーを日本語にしてみる
+3. 好きな食べ物の配列を、\`string[]\` で作る
+
 ! \`"4.5"\` は見た目が数でも、引用符があるので string です。number の場所には入りません。
 
 ? 「買い物の合計金額」と「会員かどうか」。それぞれの型は?
@@ -37,7 +83,9 @@ cat.color = "白";      // エラー:型に color がない
 * \`名前: 型\` の形
 * 配列は \`型[]\`
 * 引用符があれば string`);
-lesson('f4-1b', `## 型推論
+lesson('f4-1b', `「全部の変数に型を書くのは大変そう」と思ったかもしれません。実は、ほとんどは書かなくて大丈夫です。TypeScriptが、中身を見てわかってくれるからです。
+
+## 型推論
 最初に入れた値を見て、TypeScriptが型を**自動で判断**してくれます。
 
 \`\`\`
@@ -72,6 +120,49 @@ y.toUpperCase();                          // エラー
 if (typeof y === "string") y.toUpperCase(); // 確かめたのでOK
 \`\`\`
 
+## 判断された型を見る
+VS Code や Playground で、変数の名前にマウスを乗せると、型が出ます。
+\`\`\`
+let city: string
+\`\`\`
+「書いていないのに、string だとわかっている」と確かめられます。迷ったら、まずマウスを乗せてみましょう。
+
+## 書くところ、書かないところ
+\`\`\`
+const name = "はな";                  // 書かない
+const list = [1, 2, 3];              // 書かない
+const box: string[] = [];            // 書く。空では、わからない
+function add(a: number, b: number) { // 引数は書く
+  return a + b;                      // 戻り値は、わかってくれる
+}
+\`\`\`
+
+空の配列や、あとで中身が決まるものは、書いて教えます。
+
+## any が広がる例
+\`\`\`
+const data: any = { price: "300" };
+const total = data.price + 100;   // total も any になる
+console.log(total);               // "300100"
+\`\`\`
+
+any に触れたものも any になり、まちがいがどんどん見えなくなります。
+
+## unknown を1つずつ読む
+~ let y: unknown = "abc"; :: 中身はわからない、という札をつける
+~ y.toUpperCase() :: 確かめていないので、使わせてもらえない
+~ typeof y === "string" :: 文字列かどうか、確かめる
+~ (その後の) y.toUpperCase() :: 文字列だとわかったので、使える
+
+空港の荷物検査と同じで、確かめたものだけが先へ進めます。
+
+## const と let の違い
+\`const color = "red";\` の型は、ただの string ではなく \`"red"\` になります。もう変わらないと決まっているからです。次のユニオン型で、この考え方が出てきます。
+
+## やってみよう
+1. いろいろな変数に、マウスを乗せて型を見る
+2. \`let x: any\` と \`let y: unknown\` で、同じことをしてエラーの違いを見る
+
 ! エラーを消すために any にすると、問題は消えずに**隠れる**だけです。
 
 ? \`const list = [1, 2, 3];\` の list は、どんな型だと判断される?
@@ -79,7 +170,9 @@ if (typeof y === "string") y.toUpperCase(); // 確かめたのでOK
 
 * 値からわかるなら、型は書かなくてよい
 * any はチェックなし、unknown は確かめてから使う`);
-lesson('f4-2a', `何度も使う形には、名前をつけます。
+lesson('f4-2a', `同じ形のオブジェクトの型を、何度も書くのは大変です。変数に名前をつけたのと同じように、**型にも名前**をつけられます。
+
+何度も使う形には、名前をつけます。
 
 \`\`\`
 type Book = {
@@ -118,6 +211,67 @@ type Shop2 = { name: string; };
 
 オブジェクトの形は、どちらでも書けます。違いは、\`type\` ならユニオン型など、**オブジェクト以外にも**名前をつけられることです。
 
+## 1つずつ読む
+~ type Book = { … }; :: Book という名前の型を作る。頭は大文字にする
+~ title: string; :: title は文字列で、必ずいる
+~ memo?: string; :: memo は、あってもなくてもよい
+~ const a: Book = :: a は Book の形です、と札をつける
+
+\`type\` は型の設計図です。実際のデータは、\`const a\` のほうにあります。
+
+## 使う所が増えるほど便利
+\`\`\`
+const shelf: Book[] = [];
+
+function show(book: Book) {
+  console.log(book.title);
+}
+\`\`\`
+
+Book に項目を足せば、足りない所を TypeScript が全部教えてくれます。
+
+## ユニオン型と if
+\`\`\`
+function toText(id: string | number) {
+  if (typeof id === "string") {
+    return id.toUpperCase();   // ここでは string
+  }
+  return id.toFixed(0);        // ここでは number
+}
+\`\`\`
+
+どちらかわからないときは、確かめてから使います。
+
+## 実際によくある形:状態を表す
+\`\`\`
+type Status = "loading" | "error" | "success";
+
+const label = {
+  loading: "読み込み中",
+  error: "失敗しました",
+  success: "完了",
+};
+function show(status: Status) {
+  return label[status];
+}
+\`\`\`
+
+\`show("sucess")\` のような打ちまちがいも、すぐ赤い線が出ます。
+
+## 型を組み合わせる
+\`\`\`
+type Animal = { name: string };
+type Dog = Animal & { walk: boolean };
+\`\`\`
+\`&\` は「両方」です。Dog には name も walk も必要です。\`|\` の「または」と対にして覚えましょう。
+
+## どちらを使えばいい?
+迷ったら \`type\` でそろえて大丈夫です。すでにあるコードが \`interface\` なら、それに合わせます。
+
+## やってみよう
+1. 映画の型 \`Movie\` を作る(題名は必須、感想はなくてもよい)
+2. 曜日のユニオン型を作り、ないものを入れてエラーを見る
+
 ! \`memo?: string\` は「空文字でもよい」ではなく、「項目そのものがなくてもよい」です。
 
 ? 信号の色を表す型 \`Light\` を作るなら?
@@ -125,7 +279,9 @@ type Shop2 = { name: string; };
 
 * \`?\` は「なくてもよい」
 * \`|\` は「または」。type で名前をつける`);
-lesson('f4-2b', `関数では、**入口(引数)**と**出口(戻り値)**に型をつけます。
+lesson('f4-2b', `関数は、データの通り道です。入口と出口に型があると、「何を渡せばよいか」「何が返ってくるか」が、中を読まなくてもわかります。説明書がついているようなものです。
+
+関数では、**入口(引数)**と**出口(戻り値)**に型をつけます。
 
 \`\`\`
 function repeat(word: string, times: number): string {
@@ -163,6 +319,65 @@ function order(item: string, note?: string) {
 
 \`if\` で確かめると、その中では型が狭まります。これを**型の絞り込み**と言います。TypeScriptが、コードの流れを読んでくれています。
 
+## 1つずつ読む
+~ function repeat( :: repeat という関数
+~ word: string, :: 1つ目に渡すのは、文字列
+~ times: number :: 2つ目に渡すのは、数
+~ ): string :: 返ってくるのは、文字列
+~ word.repeat(times) :: word を times 回くり返した文字列を作る
+
+\`repeat("ワン", 3)\` は「ワンワンワン」です。
+
+## まちがえると
+\`\`\`
+repeat("ワン");         // 引数が足りない
+repeat(3, "ワン");      // 順番が逆
+const n: number = repeat("ワン", 3); // 文字列を、数に入れようとした
+\`\`\`
+
+3つとも、動かす前に教えてくれます。
+
+## オブジェクトを受け取る
+\`\`\`
+type User = { name: string; age: number };
+
+function hello({ name, age }: User): string {
+  return \`\${name}さん(\${age}歳)\`;
+}
+\`\`\`
+
+\`{ name, age }\` が分割代入、そのあとの \`: User\` が全体の型です。Reactの部品で、毎回使う形です。
+
+## 最初の値をつける
+\`\`\`
+function greet(name: string, mark = "!") {
+  return name + mark;
+}
+greet("はな");        // はな!
+greet("はな", "?");   // はな?
+\`\`\`
+
+\`= "!"\` と書くと、渡されなかったときの値になります。型も自動で string とわかります。
+
+## 関数を受け取る関数
+\`\`\`
+function onSave(callback: (id: number) => void) {
+  callback(7);
+}
+\`\`\`
+
+\`(id: number) => void\` は、「数を1つ受け取り、何も返さない関数」という型です。長く見えますが、\`=>\` の左が入口、右が出口です。
+
+## async 関数の出口
+\`\`\`
+async function load(): Promise<string> { return "OK"; }
+\`\`\`
+async の関数は引換券を返すので、\`Promise<中身の型>\` と書きます。
+
+## やってみよう
+1. 値段と個数を渡すと、合計を返す関数を型つきで書く
+2. 出口の型を、わざと \`string\` にして、どこにエラーが出るか見る
+
 ! \`null\` は「値がないという値」、\`void\` は「返す値がない」です。別のものです。
 
 ? 商品名の配列を受け取り、個数を返す関数の型は?
@@ -171,7 +386,9 @@ function order(item: string, note?: string) {
 * 出口の型は \`)\` の後ろ
 * 返さないなら void
 * \`if\` で確かめると、型が絞り込まれる`);
-lesson('f4-2c', `**ジェネリクス**は、「型をあとから決められる」仕組みです。
+lesson('f4-2c', `名前だけ聞くと難しそうですが、\`Array<string>\`(文字列の配列)のように、実はもう使っています。「**何の**配列か」を、あとから指定できる。それがジェネリクスです。最初は「読める」を目標にしましょう。
+
+**ジェネリクス**は、「型をあとから決められる」仕組みです。
 
 配列の最後を返す関数を考えます。数の配列でも、文字の配列でも使いたいとき、\`any\` にすると、何が返るかわからなくなります。
 
@@ -200,6 +417,54 @@ const r2: Result<string[]> = { ok: true, data: ["a"] };
 
 Reactの \`useState<number>(0)\` や、配列の \`Array<string>\` も同じ仕組みです。
 
+## なぜ必要?
+同じことをする関数を、型ごとに書くとこうなります。
+\`\`\`
+function lastNumber(items: number[]): number { … }
+function lastString(items: string[]): string { … }
+\`\`\`
+
+中身はまったく同じです。違うのは型だけ。そこで、違う所を \`T\` という**穴**にします。
+
+## 1つずつ読む
+~ function last<T> :: 「T という名前の、まだ決まっていない型を使います」
+~ (items: T[]) :: T の配列を受け取り
+~ : T :: T を1つ返す
+
+使うと、穴が埋まります。
+\`\`\`
+last([10, 20])   → T は number → 返るのは number
+last(["a", "b"]) → T は string → 返るのは string
+\`\`\`
+
+普通の引数が「値」を受け取るように、\`<T>\` は「型」を受け取ります。
+
+## 自分で指定する
+\`\`\`
+const list = useState<string[]>([]);
+\`\`\`
+空の配列からは中身の型がわからないので、\`<string[]>\` と書いて教えます。
+
+## すでに用意されているもの
+- \`Array<number>\`:数の配列
+- \`Promise<User>\`:User が届く引換券
+- \`Record<string, number>\`:キーが文字列、値が数のオブジェクト
+- \`Partial<Book>\`:Book の全部の項目を、なくてもよい形にしたもの
+
+\`< >\` を見たら「**〜の**」と読んでみてください。「User の Promise」のように、すんなり読めます。
+
+## 条件をつける
+\`\`\`
+function longest<T extends { length: number }>(a: T, b: T): T {
+  return a.length >= b.length ? a : b;
+}
+\`\`\`
+\`extends\` は「少なくとも、これを持っているもの」です。length があるものだけを受け取れます。
+
+## やってみよう
+1. 配列の先頭を返す \`first\` を、\`<T>\` を使って書く
+2. 数の配列と文字列の配列を渡し、返ってきた値にマウスを乗せて、型を見る
+
 ! \`<T>\` は、HTMLのタグとは関係ありません。「型の引数」と読みます。
 
 ? 上の \`Result\` を使って、「商品(Item)1つ」が入る結果の型は?
@@ -207,7 +472,9 @@ Reactの \`useState<number>(0)\` や、配列の \`Array<string>\` も同じ仕�
 
 * T は、使うときに決まる型の仮の名前
 * \`型<中身の型>\` で、中身を指定する`);
-lesson('f4-2d', `APIから届くデータに型をつけると、画面を作るときに候補が出て、打ちまちがいも見つかります。
+lesson('f4-2d', `外から届くデータは、TypeScriptには中身が見えません。自分で「こういう形で来ます」と教える必要があります。どうやって型を作るのか、手順で見ていきましょう。
+
+APIから届くデータに型をつけると、画面を作るときに候補が出て、打ちまちがいも見つかります。
 
 ## まず1つ分、それから一覧
 \`\`\`
@@ -236,6 +503,70 @@ console.log(one.title.length);       // ここで初めて止まる
 荷札に「りんご」と書いても、箱の中身がみかんなら、みかんのままです。
 
 確実にしたいときは、**Zod** などのライブラリで、届いた中身を実行中に調べます。
+
+## 型を作る手順
+1. ブラウザでAPIのURLを開くか、Network の Response で、**本物の返事**を見る
+2. \`[\` で始まるか、\`{\` で始まるかを見る
+3. 1件分のオブジェクトの、名前と値の種類を書き出す
+4. いつもあるとは限らないものに、\`?\` や \`| null\` をつける
+
+\`\`\`
+返事:
+[
+  { "id": 1, "name": "はな", "phone": null },
+  { "id": 2, "name": "りく", "phone": "090-0000-0000" }
+]
+\`\`\`
+\`\`\`
+type Member = {
+  id: number;
+  name: string;
+  phone: string | null;
+};
+\`\`\`
+
+phone は null のことがあるので、\`string | null\` にします。
+
+## 関数にまとめる
+\`\`\`
+async function getMembers(): Promise<Member[]> {
+  const res = await fetch("/api/members");
+  if (!res.ok) throw new Error("取得に失敗");
+  return res.json();
+}
+
+const members = await getMembers();
+members[0].name;    // 候補が出る
+members[0].nane;    // 打ちまちがいに気づける
+\`\`\`
+
+~ Promise<Member[]> :: Member の配列が、あとで届く
+~ return res.json(); :: 中身を読んで返す。ここでは本物の形かどうか、調べていない
+
+## Zod で、本当に確かめる
+\`\`\`
+import { z } from "zod";
+
+const memberSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  phone: z.string().nullable(),
+});
+type Member = z.infer<typeof memberSchema>;
+
+const members = z.array(memberSchema).parse(await res.json());
+\`\`\`
+
+~ z.object({ … }) :: 「こういう形のはず」という検査表
+~ z.infer<typeof 検査表> :: 検査表から、型を自動で作る
+~ .parse(データ) :: 本当に合っているか調べる。違えば、ここでエラーになる
+
+届いた瞬間に気づけるので、あとで画面が壊れるより、ずっと原因を見つけやすくなります。
+
+## やってみよう
+1. \`https://jsonplaceholder.typicode.com/todos/1\` をブラウザで開く
+2. 返事を見て、\`Todo\` の型を書く
+3. わざと1つ名前を変えて、使う所で何が起きるか見る
 
 ! 画面に undefined と出たら、型の定義より先に、Network タブで本物の返事を見ます。
 
